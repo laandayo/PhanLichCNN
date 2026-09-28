@@ -1,0 +1,24 @@
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PhanLich", "src\PhanLich\PhanLich.csproj", "{64D7AF2E-A6A8-4510-91CF-8E554B9A44FC}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PhanLich.Tests", "tests\PhanLich.Tests\PhanLich.Tests.csproj", "{59B7E18A-D1C5-4987-85BC-2E4111B0DB17}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{64D7AF2E-A6A8-4510-91CF-8E554B9A44FC}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{64D7AF2E-A6A8-4510-91CF-8E554B9A44FC}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{64D7AF2E-A6A8-4510-91CF-8E554B9A44FC}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{64D7AF2E-A6A8-4510-91CF-8E554B9A44FC}.Release|Any CPU.Build.0 = Release|Any CPU
+		{59B7E18A-D1C5-4987-85BC-2E4111B0DB17}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{59B7E18A-D1C5-4987-85BC-2E4111B0DB17}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{59B7E18A-D1C5-4987-85BC-2E4111B0DB17}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{59B7E18A-D1C5-4987-85BC-2E4111B0DB17}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+EndGlobal
