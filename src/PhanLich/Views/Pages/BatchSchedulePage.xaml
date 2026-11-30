@@ -1,0 +1,136 @@
+<UserControl x:Class="PhanLich.Views.Pages.BatchSchedulePage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Grid>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="*"/>
+    </Grid.RowDefinitions>
+
+    <!-- Row 0: Collapsible Quick Schedule Builder &amp; Auto-Pair -->
+    <Expander Grid.Row="0" Style="{StaticResource CardExpanderStyle}" IsExpanded="True" Margin="0,0,0,8">
+      <Expander.Header>
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+          <TextBlock Text="⚡ Công cụ Tạo lịch nhanh &amp; Tự động ghép cặp GV–Xe rảnh" FontWeight="Bold" FontSize="13"/>
+          <TextBlock x:Name="ActiveCourseHint" Text="Khóa học đang chọn: (Chưa chọn)" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" Margin="14,0,0,0"/>
+        </StackPanel>
+      </Expander.Header>
+
+      <StackPanel>
+        <WrapPanel VerticalAlignment="Center">
+          <TextBlock Text="Giáo viên:" VerticalAlignment="Center" Margin="4"/>
+          <ComboBox x:Name="QuickTeacherBox" Width="215" DisplayMemberPath="DisplayLabel"/>
+          <TextBlock Text="Xe tập:" VerticalAlignment="Center" Margin="8,4,4,4"/>
+          <ComboBox x:Name="QuickVehicleBox" Width="195" DisplayMemberPath="DisplayLabel"/>
+          <TextBlock Text="Từ:" VerticalAlignment="Center" Margin="8,4,4,4"/>
+          <TextBox x:Name="QuickStartBox" Width="140" ToolTip="dd/MM/yyyy HH:mm"/>
+          <TextBlock Text="Đến:" VerticalAlignment="Center" Margin="8,4,4,4"/>
+          <TextBox x:Name="QuickEndBox" Width="140" ToolTip="dd/MM/yyyy HH:mm"/>
+        </WrapPanel>
+
+        <WrapPanel VerticalAlignment="Center" Margin="0,4,0,0">
+          <TextBlock Text="Địa điểm:" VerticalAlignment="Center" Margin="4"/>
+          <TextBox x:Name="QuickLocationBox" Width="205"/>
+          <TextBlock Text="Ghi chú:" VerticalAlignment="Center" Margin="8,4,4,4"/>
+          <TextBox x:Name="QuickNoteBox" Width="180"/>
+          <Button x:Name="AddRowBtn" Content="➕ Thêm 1 dòng" Click="AddRow_Click"/>
+          <Button x:Name="AutoPairBtn" Style="{StaticResource PrimaryButtonStyle}" Content="⚡ Tự ghép GV &amp; Xe đang RẢNH của khóa" Click="AutoPair_Click"/>
+          <Button x:Name="ApplyBulkBtn" Content="Áp dụng Giờ &amp; Địa điểm cho cả bảng" Click="ApplyBulk_Click"/>
+        </WrapPanel>
+      </StackPanel>
+    </Expander>
+
+    <!-- Row 1: Excel / Validation / Write Toolbar Card -->
+    <Border Grid.Row="1" Style="{StaticResource CardBorderStyle}" Margin="0,0,0,8" Padding="12,8">
+      <StackPanel>
+        <WrapPanel VerticalAlignment="Center">
+          <Button x:Name="ImportBtn" Content="📂 Import Excel (.xlsx)" Click="ImportExcel_Click"/>
+          <Button x:Name="ExportBtn" Content="📥 Xuất Excel mẫu / Xuất nháp" Click="ExportExcel_Click"/>
+          <Button x:Name="ValidateBtn" Style="{StaticResource PrimaryButtonStyle}" Content="✔ Kiểm tra toàn bộ Batch" Click="Validate_Click"/>
+          <Button x:Name="WriteBtn" Style="{StaticResource SuccessButtonStyle}" Content="💾 Ghi vào Database" Click="Write_Click"/>
+          <Button x:Name="DeleteRowsBtn" Style="{StaticResource DangerButtonStyle}" Content="🗑️ Xóa dòng chọn" Click="DeleteSelected_Click"/>
+          <Button x:Name="ClearAllBtn" Content="Xóa toàn bộ" Click="ClearAll_Click"/>
+
+          <CheckBox x:Name="BlockTeacherConflictCheck" Content="Chặn cứng 1 GV dạy 2 xe trùng giờ" Margin="12,4" Checked="BlockTeacherCheck_Changed" Unchecked="BlockTeacherCheck_Changed"/>
+
+          <TextBlock Text="Lọc:" VerticalAlignment="Center" Margin="8,4,4,4"/>
+          <ComboBox x:Name="StatusFilterBox" Width="115" SelectedIndex="0" SelectionChanged="StatusFilterBox_SelectionChanged">
+            <ComboBoxItem Content="Tất cả"/>
+            <ComboBoxItem Content="VALID"/>
+            <ComboBoxItem Content="WARNING"/>
+            <ComboBoxItem Content="ERROR"/>
+            <ComboBoxItem Content="PENDING"/>
+          </ComboBox>
+        </WrapPanel>
+
+        <Border Style="{StaticResource SubtlePanelStyle}" Margin="2,6,2,0" Padding="10,6">
+          <DockPanel>
+            <TextBlock DockPanel.Dock="Right" x:Name="SummaryCountersText" Text="Tổng: 0 · Hợp lệ: 0 · Cảnh báo: 0 · Lỗi: 0" FontWeight="Bold"/>
+            <TextBlock x:Name="BatchStatusText" Text="Chưa có dữ liệu trong bảng nháp." Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap"/>
+          </DockPanel>
+        </Border>
+      </StackPanel>
+    </Border>
+
+    <!-- Row 2: Inline-Editable Batch Preview DataGrid -->
+    <Border Grid.Row="2" Style="{StaticResource CardBorderStyle}" Padding="10">
+      <DockPanel>
+        <DockPanel DockPanel.Dock="Top" Margin="4,0,4,6">
+          <TextBlock Text="BẢNG NHÁP &amp; PREVIEW PHÂN LỊCH XE TẬP (Sửa trực tiếp được trên từng ô)" FontWeight="Bold" FontSize="13"/>
+          <TextBlock DockPanel.Dock="Right" Text="💡 Nhấp chuột phải vào dòng để nhân bản, kiểm tra lịch GV/Xe hoặc xóa nhanh" FontSize="11.5" Foreground="{DynamicResource TextMutedBrush}"/>
+        </DockPanel>
+
+        <DataGrid x:Name="ScheduleGrid"
+                  AutoGenerateColumns="False"
+                  IsReadOnly="False"
+                  CanUserAddRows="False"
+                  CanUserDeleteRows="False"
+                  CanUserSortColumns="True"
+                  SelectionMode="Extended"
+                  PreviewMouseRightButtonDown="Grid_PreviewMouseRightButtonDown">
+          <DataGrid.RowStyle>
+            <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
+              <Style.Triggers>
+                <DataTrigger Binding="{Binding StatusText}" Value="ERROR">
+                  <Setter Property="Background" Value="{DynamicResource DangerSubtleBrush}"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding StatusText}" Value="WARNING">
+                  <Setter Property="Background" Value="{DynamicResource WarningSubtleBrush}"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding StatusText}" Value="VALID">
+                  <Setter Property="Background" Value="{DynamicResource SuccessSubtleBrush}"/>
+                </DataTrigger>
+              </Style.Triggers>
+            </Style>
+          </DataGrid.RowStyle>
+          <DataGrid.ContextMenu>
+            <ContextMenu>
+              <MenuItem Header="📑 Nhân bản dòng đang chọn (Duplicate)" Click="CtxDuplicateRow_Click"/>
+              <MenuItem Header="🏷️ Điền Mã khóa học đang chọn cho các dòng chọn" Click="CtxFillSelectedCourse_Click"/>
+              <Separator/>
+              <MenuItem Header="👤 Xem Lịch theo Giáo viên của dòng này" Click="CtxInspectRowTeacher_Click"/>
+              <MenuItem Header="🚘 Xem Lịch theo Xe tập của dòng này" Click="CtxInspectRowVehicle_Click"/>
+              <Separator/>
+              <MenuItem Header="📋 Copy thông báo lỗi / cảnh báo của dòng" Click="CtxCopyRowIssue_Click"/>
+              <MenuItem Header="🗑️ Xóa các dòng đang chọn" Click="DeleteSelected_Click"/>
+            </ContextMenu>
+          </DataGrid.ContextMenu>
+          <DataGrid.Columns>
+            <DataGridTextColumn Header="Dòng" Binding="{Binding RowNumber}" IsReadOnly="True" Width="56"/>
+            <DataGridTextColumn Header="MaKH" Binding="{Binding MaKH, UpdateSourceTrigger=LostFocus}" Width="116"/>
+            <DataGridTextColumn Header="MaGV" Binding="{Binding MaGV, UpdateSourceTrigger=LostFocus}" Width="86"/>
+            <DataGridTextColumn Header="Tên giáo viên" Binding="{Binding TenGV}" IsReadOnly="True" Width="155"/>
+            <DataGridTextColumn Header="Biển số xe" Binding="{Binding BienSoXe, UpdateSourceTrigger=LostFocus}" Width="102"/>
+            <DataGridTextColumn Header="Ngày BĐ (dd/MM/yyyy HH:mm)" Binding="{Binding NgayBDInput, UpdateSourceTrigger=LostFocus}" Width="165"/>
+            <DataGridTextColumn Header="Ngày KT (dd/MM/yyyy HH:mm)" Binding="{Binding NgayKTInput, UpdateSourceTrigger=LostFocus}" Width="165"/>
+            <DataGridTextColumn Header="Địa điểm" Binding="{Binding DiaDiem, UpdateSourceTrigger=LostFocus}" Width="155"/>
+            <DataGridTextColumn Header="Ghi chú" Binding="{Binding GhiChu, UpdateSourceTrigger=LostFocus}" Width="125"/>
+            <DataGridTextColumn Header="Status" Binding="{Binding StatusText}" IsReadOnly="True" Width="84"/>
+            <DataGridTextColumn Header="Chi tiết kiểm tra" Binding="{Binding IssuesText}" IsReadOnly="True" Width="2*"/>
+          </DataGrid.Columns>
+        </DataGrid>
+      </DockPanel>
+    </Border>
+  </Grid>
+</UserControl>

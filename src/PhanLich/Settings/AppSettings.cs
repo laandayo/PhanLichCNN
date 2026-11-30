@@ -1,0 +1,36 @@
+namespace PhanLich.Settings;
+
+public sealed class AppSettings
+{
+    public const string AppVersion = "1.0.0";
+
+    public string Theme { get; set; } = "Light";
+    public bool IsSidebarCollapsed { get; set; } = false;
+    public bool RememberConnectionInfo { get; set; } = true;
+    public string LastServer { get; set; } = string.Empty;
+    public string LastDatabase { get; set; } = string.Empty;
+    public bool UseWindowsAuthentication { get; set; } = true;
+    public string LastUserName { get; set; } = string.Empty;
+    public int DefaultStartHour { get; set; } = 8;
+    public int DefaultStartMinute { get; set; } = 0;
+    public int DefaultEndHour { get; set; } = 17;
+    public int DefaultEndMinute { get; set; } = 0;
+    public string DefaultLocation { get; set; } = "Sân tập lái";
+    public bool BlockTeacherDoubleBooking { get; set; } = true;
+    public bool AutoLoadExplorerOnConnect { get; set; } = true;
+    public double BaseFontSize { get; set; } = 13.0;
+
+    public bool IsDarkTheme => string.Equals(Theme, "Dark", StringComparison.OrdinalIgnoreCase);
+
+    public AppSettings Sanitize()
+    {
+        Theme = IsDarkTheme ? "Dark" : "Light";
+        DefaultStartHour = Math.Clamp(DefaultStartHour, 0, 23);
+        DefaultStartMinute = Math.Clamp(DefaultStartMinute, 0, 59);
+        DefaultEndHour = Math.Clamp(DefaultEndHour, 0, 23);
+        DefaultEndMinute = Math.Clamp(DefaultEndMinute, 0, 59);
+        BaseFontSize = Math.Clamp(BaseFontSize, 11.5, 16.0);
+        if (string.IsNullOrWhiteSpace(DefaultLocation)) DefaultLocation = "Sân tập lái";
+        return this;
+    }
+}

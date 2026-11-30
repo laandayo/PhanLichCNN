@@ -1,4 +1,7 @@
+using System.IO;
 using System.Windows;
+using PhanLich.Settings;
+using PhanLich.Themes;
 
 namespace PhanLich;
 
@@ -7,6 +10,10 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        var settingsService = new AppSettingsService();
+        var settings = settingsService.Load();
+        ThemeManager.ApplyTheme(settings.IsDarkTheme);
+
         var directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PhanLich", "logs");
         try
         {

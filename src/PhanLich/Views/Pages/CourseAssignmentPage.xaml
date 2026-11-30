@@ -1,0 +1,247 @@
+<UserControl x:Class="PhanLich.Views.Pages.CourseAssignmentPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Grid>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="*"/>
+      <RowDefinition Height="10"/>
+      <RowDefinition Height="*"/>
+    </Grid.RowDefinitions>
+
+    <!-- Row 0: Compact Primary Bar (Course Summary + Save Action) -->
+    <Border Grid.Row="0" Style="{StaticResource CardBorderStyle}" Margin="0,0,0,8" Padding="12,8">
+      <DockPanel>
+        <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center">
+          <Button x:Name="ClearPendingBtn" Content="↺ Hủy chọn mới" Click="ClearPending_Click"/>
+          <Button x:Name="SaveAssignBtn" Style="{StaticResource SuccessButtonStyle}" Content="💾 Lưu vào Khóa học (0 mới)" Click="SaveAssignments_Click"/>
+        </WrapPanel>
+        <StackPanel VerticalAlignment="Center">
+          <TextBlock x:Name="CourseBannerTitle" Text="Quản lý Giáo viên &amp; Xe tập trong khóa học" FontWeight="Bold" FontSize="13.5"/>
+          <TextBlock x:Name="CourseBannerSub" Text="Các dòng tô màu cam/đỏ là người hoặc xe đang bận lịch ở khóa khác trong khung giờ kiểm tra." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis"/>
+        </StackPanel>
+      </DockPanel>
+    </Border>
+
+    <!-- Row 1: Expandable Filter Window &amp; Quick Navigation -->
+    <Expander Grid.Row="1"
+              Style="{StaticResource CardExpanderStyle}"
+              IsExpanded="False"
+              Margin="0,0,0,8">
+      <Expander.Header>
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+          <TextBlock Text="🔍 Tùy chỉnh Khung giờ kiểm tra cấn lịch &amp; Chuyển nhanh sang Phân lịch" FontWeight="SemiBold" FontSize="12.5"/>
+          <TextBlock x:Name="WindowSummaryHint" Text="" FontSize="12" Foreground="{DynamicResource AccentBrush}" Margin="12,0,0,0"/>
+        </StackPanel>
+      </Expander.Header>
+      <DockPanel>
+        <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center">
+          <Button Content="🚗 Phân lịch Xe tập" Click="GoStep2_Click"/>
+          <Button Content="🧑‍🏫 Phân lịch Giáo viên" Click="GoStep3_Click"/>
+        </WrapPanel>
+        <WrapPanel VerticalAlignment="Center">
+          <TextBlock Text="Khung giờ kiểm tra Từ:" VerticalAlignment="Center" FontWeight="SemiBold" Margin="4"/>
+          <TextBox x:Name="CheckStartBox" Width="138" ToolTip="dd/MM/yyyy HH:mm — dùng để báo trước người/xe đang bận ở khóa khác" TextChanged="WindowOrFilter_Changed"/>
+          <TextBlock Text="Đến:" VerticalAlignment="Center" FontWeight="SemiBold" Margin="8,4,4,4"/>
+          <TextBox x:Name="CheckEndBox" Width="138" ToolTip="dd/MM/yyyy HH:mm" TextChanged="WindowOrFilter_Changed"/>
+          <Button Content="Lấy theo ngày khóa học" Click="UseCourseDates_Click"/>
+          <CheckBox x:Name="HideConflictingCheck" Content="Ẩn người / xe đang CẤN LỊCH" FontWeight="SemiBold" Margin="12,4" Checked="HideConflict_Changed" Unchecked="HideConflict_Changed"/>
+        </WrapPanel>
+      </DockPanel>
+    </Expander>
+
+    <!-- Row 2: Teacher Shuttle (Center Available => Assigned in Course) -->
+    <Border Grid.Row="2" Style="{StaticResource CardBorderStyle}" Padding="10">
+      <Grid>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="1.22*"/>
+          <ColumnDefinition Width="96"/>
+          <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+
+        <!-- Available Center Teachers -->
+        <DockPanel Grid.Column="0">
+          <DockPanel DockPanel.Dock="Top" Margin="2,0,2,6">
+            <Button DockPanel.Dock="Right" Content="⚡ Chọn hết GV RẢNH" Padding="8,4" Click="StageAllFreeTeachers_Click"/>
+            <TextBox DockPanel.Dock="Right" x:Name="TeacherSearchBox" Width="155" Margin="8,0,6,0" ToolTip="Tìm nhanh mã / tên giáo viên" TextChanged="WindowOrFilter_Changed"/>
+            <TextBlock x:Name="AvailTeachersHeader" Text="GIÁO VIÊN CHƯA GÁN (0)" FontWeight="Bold" FontSize="12.5" VerticalAlignment="Center"/>
+          </DockPanel>
+
+          <DataGrid x:Name="AvailableTeachersGrid"
+                    AutoGenerateColumns="False"
+                    IsReadOnly="True"
+                    SelectionMode="Extended"
+                    CanUserSortColumns="True"
+                    PreviewMouseRightButtonDown="Grid_PreviewMouseRightButtonDown">
+            <DataGrid.RowStyle>
+              <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding HasConflict}" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource WarningSubtleBrush}"/>
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </DataGrid.RowStyle>
+            <DataGrid.ContextMenu>
+              <ContextMenu>
+                <MenuItem Header="➡ Đưa các Giáo viên đang chọn vào Khóa học" Click="AddSelectedTeachers_Click"/>
+                <MenuItem Header="👤 Xem Lịch theo Giáo viên" Click="CtxInspectAvailTeacher_Click"/>
+                <Separator/>
+                <MenuItem Header="📋 Copy Mã &amp; Tên Giáo viên" Click="CtxCopyAvailTeacher_Click"/>
+              </ContextMenu>
+            </DataGrid.ContextMenu>
+            <DataGrid.Columns>
+              <DataGridTextColumn Header="Mã GV" Binding="{Binding MaGV}" Width="76"/>
+              <DataGridTextColumn Header="Họ tên giáo viên" Binding="{Binding TenGV}" Width="*"/>
+              <DataGridTextColumn Header="Hạng" Binding="{Binding LoaiHinh}" Width="54"/>
+              <DataGridTextColumn Header="Lịch Giáo viên" Binding="{Binding WorkStatusText}" Width="125"/>
+              <DataGridTextColumn Header="Lịch Xe tập" Binding="{Binding VehicleStatusText}" Width="120"/>
+            </DataGrid.Columns>
+          </DataGrid>
+        </DockPanel>
+
+        <!-- Center Shuttle Buttons -->
+        <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="4,0">
+          <Button Style="{StaticResource PrimaryButtonStyle}" Content="Thêm ➡" Padding="8,6" Margin="2,4" Click="AddSelectedTeachers_Click" ToolTip="Đưa các giáo viên đã chọn sang Khóa học"/>
+          <Button Content="⬅ Bỏ mới" Padding="8,6" Margin="2,4" Click="RemovePendingTeachers_Click" ToolTip="Gỡ các giáo viên [MỚI CHỜ LƯU] đang chọn"/>
+        </StackPanel>
+
+        <!-- Assigned + Pending Teachers in Course -->
+        <DockPanel Grid.Column="2">
+          <TextBlock DockPanel.Dock="Top" x:Name="AssignedTeachersHeader" Text="GIÁO VIÊN TRONG KHÓA (0)" FontWeight="Bold" FontSize="12.5" Margin="2,0,2,8"/>
+          <DataGrid x:Name="AssignedTeachersGrid"
+                    AutoGenerateColumns="False"
+                    IsReadOnly="True"
+                    SelectionMode="Extended"
+                    CanUserSortColumns="True"
+                    PreviewMouseRightButtonDown="Grid_PreviewMouseRightButtonDown">
+            <DataGrid.RowStyle>
+              <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding IsPendingNew}" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource SuccessSubtleBrush}"/>
+                  </DataTrigger>
+                  <DataTrigger Binding="{Binding HasConflict}" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource WarningSubtleBrush}"/>
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </DataGrid.RowStyle>
+            <DataGrid.ContextMenu>
+              <ContextMenu>
+                <MenuItem Header="⬅ Bỏ khỏi danh sách chờ lưu mới" Click="RemovePendingTeachers_Click"/>
+                <Separator/>
+                <MenuItem Header="👤 Xem Lịch theo Giáo viên" Click="CtxInspectAssignedTeacher_Click"/>
+                <MenuItem Header="🚗 Đưa sang Phân lịch Xe tập" Click="CtxSendTeacherToStep2_Click"/>
+                <MenuItem Header="🧑‍🏫 Đưa sang Phân lịch Giáo viên" Click="CtxSendTeacherToStep3_Click"/>
+              </ContextMenu>
+            </DataGrid.ContextMenu>
+            <DataGrid.Columns>
+              <DataGridTextColumn Header="Trạng thái" Binding="{Binding AssignStateText}" Width="100"/>
+              <DataGridTextColumn Header="Mã GV" Binding="{Binding MaGV}" Width="76"/>
+              <DataGridTextColumn Header="Họ tên giáo viên" Binding="{Binding TenGV}" Width="*"/>
+              <DataGridTextColumn Header="Kiểm tra lịch" Binding="{Binding CombinedConflictNote}" Width="148"/>
+            </DataGrid.Columns>
+          </DataGrid>
+        </DockPanel>
+      </Grid>
+    </Border>
+
+    <!-- Row 4: Vehicle Shuttle (Center Available => Assigned in Course) -->
+    <Border Grid.Row="4" Style="{StaticResource CardBorderStyle}" Padding="10">
+      <Grid>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="1.22*"/>
+          <ColumnDefinition Width="96"/>
+          <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+
+        <!-- Available Center Vehicles -->
+        <DockPanel Grid.Column="0">
+          <DockPanel DockPanel.Dock="Top" Margin="2,0,2,6">
+            <Button DockPanel.Dock="Right" Content="⚡ Chọn hết Xe RẢNH" Padding="8,4" Click="StageAllFreeVehicles_Click"/>
+            <TextBox DockPanel.Dock="Right" x:Name="VehicleSearchBox" Width="155" Margin="8,0,6,0" ToolTip="Tìm nhanh biển số / nhãn hiệu / hạng xe" TextChanged="WindowOrFilter_Changed"/>
+            <TextBlock x:Name="AvailVehiclesHeader" Text="XE TẬP CHƯA GÁN (0)" FontWeight="Bold" FontSize="12.5" VerticalAlignment="Center"/>
+          </DockPanel>
+
+          <DataGrid x:Name="AvailableVehiclesGrid"
+                    AutoGenerateColumns="False"
+                    IsReadOnly="True"
+                    SelectionMode="Extended"
+                    CanUserSortColumns="True"
+                    PreviewMouseRightButtonDown="Grid_PreviewMouseRightButtonDown">
+            <DataGrid.RowStyle>
+              <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding HasConflict}" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource DangerSubtleBrush}"/>
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </DataGrid.RowStyle>
+            <DataGrid.ContextMenu>
+              <ContextMenu>
+                <MenuItem Header="➡ Đưa các Xe đang chọn vào Khóa học" Click="AddSelectedVehicles_Click"/>
+                <MenuItem Header="🚘 Xem Lịch theo Xe tập" Click="CtxInspectAvailVehicle_Click"/>
+                <Separator/>
+                <MenuItem Header="📋 Copy Biển số xe" Click="CtxCopyAvailPlate_Click"/>
+              </ContextMenu>
+            </DataGrid.ContextMenu>
+            <DataGrid.Columns>
+              <DataGridTextColumn Header="Biển số xe" Binding="{Binding BienSoXe}" Width="94"/>
+              <DataGridTextColumn Header="Nhãn hiệu" Binding="{Binding NhanHieu}" Width="108"/>
+              <DataGridTextColumn Header="Hạng" Binding="{Binding HangXe}" Width="54"/>
+              <DataGridTextColumn Header="Loại" Binding="{Binding LoaiXe}" Width="75"/>
+              <DataGridTextColumn Header="Trạng thái Lịch Xe" Binding="{Binding ConflictText}" Width="*"/>
+            </DataGrid.Columns>
+          </DataGrid>
+        </DockPanel>
+
+        <!-- Center Shuttle Buttons -->
+        <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="4,0">
+          <Button Style="{StaticResource PrimaryButtonStyle}" Content="Thêm ➡" Padding="8,6" Margin="2,4" Click="AddSelectedVehicles_Click" ToolTip="Đưa các xe tập đã chọn sang Khóa học"/>
+          <Button Content="⬅ Bỏ mới" Padding="8,6" Margin="2,4" Click="RemovePendingVehicles_Click" ToolTip="Gỡ các xe [MỚI CHỜ LƯU] đang chọn"/>
+        </StackPanel>
+
+        <!-- Assigned + Pending Vehicles in Course -->
+        <DockPanel Grid.Column="2">
+          <TextBlock DockPanel.Dock="Top" x:Name="AssignedVehiclesHeader" Text="XE TẬP TRONG KHÓA (0)" FontWeight="Bold" FontSize="12.5" Margin="2,0,2,8"/>
+          <DataGrid x:Name="AssignedVehiclesGrid"
+                    AutoGenerateColumns="False"
+                    IsReadOnly="True"
+                    SelectionMode="Extended"
+                    CanUserSortColumns="True"
+                    PreviewMouseRightButtonDown="Grid_PreviewMouseRightButtonDown">
+            <DataGrid.RowStyle>
+              <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding IsPendingNew}" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource SuccessSubtleBrush}"/>
+                  </DataTrigger>
+                  <DataTrigger Binding="{Binding HasConflict}" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource DangerSubtleBrush}"/>
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </DataGrid.RowStyle>
+            <DataGrid.ContextMenu>
+              <ContextMenu>
+                <MenuItem Header="⬅ Bỏ khỏi danh sách chờ lưu mới" Click="RemovePendingVehicles_Click"/>
+                <Separator/>
+                <MenuItem Header="🚘 Xem Lịch theo Xe tập" Click="CtxInspectAssignedVehicle_Click"/>
+                <MenuItem Header="🚗 Đưa sang Phân lịch Xe tập" Click="CtxSendVehicleToStep2_Click"/>
+              </ContextMenu>
+            </DataGrid.ContextMenu>
+            <DataGrid.Columns>
+              <DataGridTextColumn Header="Trạng thái" Binding="{Binding AssignStateText}" Width="100"/>
+              <DataGridTextColumn Header="Biển số xe" Binding="{Binding BienSoXe}" Width="94"/>
+              <DataGridTextColumn Header="Nhãn hiệu" Binding="{Binding NhanHieu}" Width="98"/>
+              <DataGridTextColumn Header="Kiểm tra lịch" Binding="{Binding ConflictText}" Width="*"/>
+            </DataGrid.Columns>
+          </DataGrid>
+        </DockPanel>
+      </Grid>
+    </Border>
+  </Grid>
+</UserControl>

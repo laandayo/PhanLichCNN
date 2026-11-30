@@ -8,6 +8,13 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>PhanLich</RootNamespace>
     <AssemblyName>PhanLich</AssemblyName>
+    <Version>1.0.0</Version>
+    <AssemblyVersion>1.0.0.0</AssemblyVersion>
+    <FileVersion>1.0.0.0</FileVersion>
+    <InformationalVersion>1.0.0</InformationalVersion>
+    <Product>PhanLich GPLX</Product>
+    <Company>GPLX Tools</Company>
+    <Description>Phần mềm Quản lý Khóa học, Phân lịch Xe tập &amp; Giáo viên GPLX</Description>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.Data.SqlClient" Version="5.2.2" />

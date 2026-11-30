@@ -1,0 +1,53 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- Light Palette (Modern Clean Slate &amp; Royal Blue) -->
+  <SolidColorBrush x:Key="AppBackgroundBrush" Color="#FFF1F5F9"/>
+  <SolidColorBrush x:Key="SidebarBackgroundBrush" Color="#FFFFFFFF"/>
+  <SolidColorBrush x:Key="SidebarBorderBrush" Color="#FFE2E8F0"/>
+  <SolidColorBrush x:Key="HeaderBackgroundBrush" Color="#FFFFFFFF"/>
+  <SolidColorBrush x:Key="SurfaceBrush" Color="#FFFFFFFF"/>
+  <SolidColorBrush x:Key="SurfaceAltBrush" Color="#FFF8FAFC"/>
+  <SolidColorBrush x:Key="SurfaceHoverBrush" Color="#FFEFF6FF"/>
+  <SolidColorBrush x:Key="InputBackgroundBrush" Color="#FFFFFFFF"/>
+
+  <SolidColorBrush x:Key="BorderSubtleBrush" Color="#FFE2E8F0"/>
+  <SolidColorBrush x:Key="BorderStrongBrush" Color="#FFCBD5E1"/>
+
+  <SolidColorBrush x:Key="TextPrimaryBrush" Color="#FF0F172A"/>
+  <SolidColorBrush x:Key="TextSecondaryBrush" Color="#FF475569"/>
+  <SolidColorBrush x:Key="TextMutedBrush" Color="#FF64748B"/>
+
+  <SolidColorBrush x:Key="AccentBrush" Color="#FF2563EB"/>
+  <SolidColorBrush x:Key="AccentHoverBrush" Color="#FF1D4ED8"/>
+  <SolidColorBrush x:Key="AccentPressedBrush" Color="#FF1E40AF"/>
+  <SolidColorBrush x:Key="AccentSubtleBrush" Color="#FFDBEAFE"/>
+  <SolidColorBrush x:Key="AccentForegroundBrush" Color="#FFFFFFFF"/>
+
+  <SolidColorBrush x:Key="SuccessBrush" Color="#FF059669"/>
+  <SolidColorBrush x:Key="SuccessSubtleBrush" Color="#FFD1FAE5"/>
+  <SolidColorBrush x:Key="SuccessTextBrush" Color="#FF065F46"/>
+
+  <SolidColorBrush x:Key="WarningBrush" Color="#FFD97706"/>
+  <SolidColorBrush x:Key="WarningSubtleBrush" Color="#FFFEF3C7"/>
+  <SolidColorBrush x:Key="WarningTextBrush" Color="#FF92400E"/>
+
+  <SolidColorBrush x:Key="DangerBrush" Color="#FFDC2626"/>
+  <SolidColorBrush x:Key="DangerSubtleBrush" Color="#FFFEE2E2"/>
+  <SolidColorBrush x:Key="DangerTextBrush" Color="#FF991B1B"/>
+
+  <SolidColorBrush x:Key="GridLinesBrush" Color="#FFE2E8F0"/>
+  <SolidColorBrush x:Key="RowHoverBrush" Color="#FFF1F5F9"/>
+  <SolidColorBrush x:Key="RowSelectedBrush" Color="#FFDBEAFE"/>
+  <SolidColorBrush x:Key="RowSelectedTextBrush" Color="#FF0F172A"/>
+
+  <!-- Custom ScrollBar &amp; Calendar Brushes -->
+  <SolidColorBrush x:Key="ScrollTrackBrush" Color="#FFF1F5F9"/>
+  <SolidColorBrush x:Key="ScrollThumbBrush" Color="#FFCBD5E1"/>
+  <SolidColorBrush x:Key="ScrollThumbHoverBrush" Color="#FF64748B"/>
+
+  <SolidColorBrush x:Key="CalendarTodayBrush" Color="#FFEFF6FF"/>
+  <SolidColorBrush x:Key="CalendarVehicleBarBrush" Color="#FFDBEAFE"/>
+  <SolidColorBrush x:Key="CalendarVehicleTextBrush" Color="#FF1E40AF"/>
+  <SolidColorBrush x:Key="CalendarWorkBarBrush" Color="#FFD1FAE5"/>
+  <SolidColorBrush x:Key="CalendarWorkTextBrush" Color="#FF065F46"/>
+</ResourceDictionary>

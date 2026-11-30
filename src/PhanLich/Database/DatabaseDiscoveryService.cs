@@ -1,12 +1,15 @@
+using System.Text.RegularExpressions;
 using Microsoft.Data.SqlClient;
 using PhanLich.Models;
-using System.Text.RegularExpressions;
 
 namespace PhanLich.Database;
 
 public sealed class DatabaseDiscoveryService
 {
     private sealed record ColumnDefinition(string Type, short MaxLength);
+
+    private static readonly string[] TextTypes = ["varchar", "nvarchar", "char", "nchar"];
+    private static readonly string[] DateTypes = ["date", "datetime", "datetime2", "smalldatetime"];
 
     private static readonly Dictionary<string, string[]> RequiredColumns = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -19,19 +22,39 @@ public sealed class DatabaseDiscoveryService
 
     private static readonly Dictionary<string, (string[] Types, short MinBytes)> ExpectedTypes = new(StringComparer.OrdinalIgnoreCase)
     {
-        ["KhoaHoc.MaKH"] = (["varchar"], 13), ["KhoaHoc.TenKH"] = (["varchar", "nvarchar"], 1),
-        ["KhoaHoc.NgayKG"] = (["date", "datetime", "smalldatetime"], 0), ["KhoaHoc.NgayBG"] = (["date", "datetime", "smalldatetime"], 0),
-        ["GiaoVien.MaGV"] = (["varchar"], 8), ["GiaoVien.HoTenDem"] = (["nvarchar"], 200), ["GiaoVien.TenGV"] = (["nvarchar"], 200),
-        ["GiaoVien.LoaiHinh_DaoTao"] = (["nvarchar"], 2000), ["GiaoVien.TrangThai"] = (["bit"], 0),
-        ["XeTap.BienSoXe"] = (["varchar"], 10), ["XeTap.NhanHieu"] = (["nvarchar"], 200), ["XeTap.LoaiXe"] = (["nvarchar"], 200),
-        ["XeTap.HangXe"] = (["nvarchar"], 200), ["XeTap.MauXe"] = (["nvarchar"], 200), ["XeTap.TrangThai"] = (["bit"], 0),
-        ["KhoaHoc_GiaoVien.MaKH"] = (["varchar"], 13), ["KhoaHoc_GiaoVien.MaGV"] = (["varchar"], 8),
-        ["KhoaHoc_GiaoVien.TrangThai"] = (["bit"], 0), ["KhoaHoc_GiaoVien.IsKhoaHocGiaoVien"] = (["bit"], 0),
-        ["KhoaHoc_GiaoVien.NgayBD"] = (["datetime"], 0), ["KhoaHoc_GiaoVien.NgayKT"] = (["datetime"], 0), ["KhoaHoc_GiaoVien.MaLichLV"] = (["int"], 0),
-        ["KhoaHoc_XeTap.MaLichSD"] = (["int"], 0), ["KhoaHoc_XeTap.MaKH"] = (["varchar"], 13), ["KhoaHoc_XeTap.BienSoXe"] = (["varchar"], 10),
-        ["KhoaHoc_XeTap.MaGV"] = (["varchar"], 8), ["KhoaHoc_XeTap.TenGV"] = (["nvarchar"], 400), ["KhoaHoc_XeTap.DiaDiem"] = (["nvarchar"], 500),
-        ["KhoaHoc_XeTap.GhiChu"] = (["nvarchar"], 510), ["KhoaHoc_XeTap.TrangThai"] = (["bit"], 0), ["KhoaHoc_XeTap.IsKhoaHocXeTap"] = (["bit"], 0),
-        ["KhoaHoc_XeTap.NgayBD"] = (["datetime"], 0), ["KhoaHoc_XeTap.NgayKT"] = (["datetime"], 0)
+        ["KhoaHoc.MaKH"] = (TextTypes, 13),
+        ["KhoaHoc.TenKH"] = (TextTypes, 1),
+        ["KhoaHoc.NgayKG"] = (DateTypes, 0),
+        ["KhoaHoc.NgayBG"] = (DateTypes, 0),
+        ["GiaoVien.MaGV"] = (TextTypes, 8),
+        ["GiaoVien.HoTenDem"] = (TextTypes, 1),
+        ["GiaoVien.TenGV"] = (TextTypes, 1),
+        ["GiaoVien.LoaiHinh_DaoTao"] = (TextTypes, 1),
+        ["GiaoVien.TrangThai"] = (["bit"], 0),
+        ["XeTap.BienSoXe"] = (TextTypes, 10),
+        ["XeTap.NhanHieu"] = (TextTypes, 1),
+        ["XeTap.LoaiXe"] = (TextTypes, 1),
+        ["XeTap.HangXe"] = (TextTypes, 1),
+        ["XeTap.MauXe"] = (TextTypes, 1),
+        ["XeTap.TrangThai"] = (["bit"], 0),
+        ["KhoaHoc_GiaoVien.MaKH"] = (TextTypes, 13),
+        ["KhoaHoc_GiaoVien.MaGV"] = (TextTypes, 8),
+        ["KhoaHoc_GiaoVien.TrangThai"] = (["bit"], 0),
+        ["KhoaHoc_GiaoVien.IsKhoaHocGiaoVien"] = (["bit"], 0),
+        ["KhoaHoc_GiaoVien.NgayBD"] = (DateTypes, 0),
+        ["KhoaHoc_GiaoVien.NgayKT"] = (DateTypes, 0),
+        ["KhoaHoc_GiaoVien.MaLichLV"] = (["int"], 0),
+        ["KhoaHoc_XeTap.MaLichSD"] = (["int"], 0),
+        ["KhoaHoc_XeTap.MaKH"] = (TextTypes, 13),
+        ["KhoaHoc_XeTap.BienSoXe"] = (TextTypes, 10),
+        ["KhoaHoc_XeTap.MaGV"] = (TextTypes, 8),
+        ["KhoaHoc_XeTap.TenGV"] = (TextTypes, 1),
+        ["KhoaHoc_XeTap.DiaDiem"] = (TextTypes, 1),
+        ["KhoaHoc_XeTap.GhiChu"] = (TextTypes, 1),
+        ["KhoaHoc_XeTap.TrangThai"] = (["bit"], 0),
+        ["KhoaHoc_XeTap.IsKhoaHocXeTap"] = (["bit"], 0),
+        ["KhoaHoc_XeTap.NgayBD"] = (DateTypes, 0),
+        ["KhoaHoc_XeTap.NgayKT"] = (DateTypes, 0)
     };
 
     public async Task<IReadOnlyList<string>> GetVisibleDatabasesAsync(SqlConnectionSettings settings, CancellationToken cancellationToken = default)
@@ -86,12 +109,16 @@ public sealed class DatabaseDiscoveryService
             if (TypeMatches(actual, expected.Value)) continue;
             capabilities.Issues.Add($"dbo.{expected.Key}: kiểu/độ dài không tương thích (đang là {actual.Type}, {actual.MaxLength} bytes).");
         }
+
+        var hasSubjectCols = columns.TryGetValue("KhoaHoc_GiaoVien", out var khgvCols) &&
+                             khgvCols.Contains("TenMonHoc") && khgvCols.Contains("GhiChu");
+
         capabilities = new DatabaseCapabilitiesWithIssues(capabilities, RequiredColumns.Keys.ToDictionary(
             name => name,
             name => columns.TryGetValue(name, out var actual) && RequiredColumns[name].All(actual.Contains) &&
                     ExpectedTypes.Where(t => t.Key.StartsWith(name + ".", StringComparison.OrdinalIgnoreCase)).All(t =>
                         columnDefinitions.TryGetValue(t.Key, out var column) && TypeMatches(column, t.Value)),
-            StringComparer.OrdinalIgnoreCase)).Build();
+            StringComparer.OrdinalIgnoreCase), hasSubjectCols).Build();
 
         var relationships = await ReadForeignKeysAsync(connection, cancellationToken);
         var identities = await ReadIdentitiesAsync(connection, cancellationToken);
@@ -99,22 +126,70 @@ public sealed class DatabaseDiscoveryService
         var vehicleIdentity = identities.Contains("KhoaHoc_XeTap.MaLichSD");
         var procedures = await ReadProcedureParametersAsync(connection, cancellationToken);
         var definitions = await ReadProcedureDefinitionsAsync(connection, cancellationToken);
-        var teacherValidation = HasParameters(procedures, "usp_CheckWarningLichLVGiaoVien", ("@MaKH", "varchar"), ("@MaGV", "varchar"), ("@NgayBD", "datetime"), ("@NgayKT", "datetime"), ("@MaLichLV", "int"));
-        var vehicleValidation = HasParameters(procedures, "usp_CheckWarningLichLSDXeTap", ("@MaKH", "varchar"), ("@BienSoXe", "varchar"), ("@NgayBD", "datetime"), ("@NgayKT", "datetime"), ("@MaLichSD", "int"));
+
+        var teacherValidation = HasParameters(procedures, "usp_CheckWarningLichLVGiaoVien",
+            ("@MaKH", "text"), ("@MaGV", "text"), ("@NgayBD", "datetime"), ("@NgayKT", "datetime"), ("@MaLichLV", "int"));
+        var vehicleValidation = HasParameters(procedures, "usp_CheckWarningLichLSDXeTap",
+            ("@MaKH", "text"), ("@BienSoXe", "text"), ("@NgayBD", "datetime"), ("@NgayKT", "datetime"), ("@MaLichSD", "int"));
+
         var vehicleInsert = HasParameters(procedures, "LichSD_KhoaHoc_XeTap_Insert",
-            ("@MaKH", "varchar"), ("@MaGV", "varchar"), ("@TenGV", "nvarchar"), ("@BienSoXe", "varchar"),
-            ("@MaHV", "varchar"), ("@TenHV", "varchar"), ("@DiaDiem", "nvarchar"), ("@GhiChu", "nvarchar"),
-            ("@TrangThai", "bit"), ("@NguoiTao", "nvarchar"), ("@NguoiSua", "nvarchar"), ("@NgayTao", "datetime"),
+            ("@MaKH", "text"), ("@MaGV", "text"), ("@TenGV", "text"), ("@BienSoXe", "text"),
+            ("@MaHV", "text"), ("@TenHV", "text"), ("@DiaDiem", "text"), ("@GhiChu", "text"),
+            ("@TrangThai", "bit"), ("@NguoiTao", "text"), ("@NguoiSua", "text"), ("@NgayTao", "datetime"),
             ("@NgaySua", "datetime"), ("@NgayBD", "datetime"), ("@NgayKT", "datetime"), ("@IsKhoaHocXeTap", "bit"));
         var insertTransactionBehavior = HasExpectedNestedTransaction(definitions, "LichSD_KhoaHoc_XeTap_Insert");
+
+        // Step 1 (Ảnh 1) — Membership assignment procedures
+        var teacherMembershipInsert = HasParameters(procedures, "usp_KhoaHoc_GiaoVien_Insert",
+            ("@MaKH", "text"), ("@MaGV", "text"), ("@TenGV", "text"), ("@BienSoXe", "text"),
+            ("@LoaiGV", "text"), ("@SoHV", "int"), ("@NgayHL", "datetime"), ("@NgayHetHL", "datetime"),
+            ("@GhiChu", "text"), ("@TrangThai", "bit"), ("@NguoiTao", "text"), ("@NguoiSua", "text"),
+            ("@NgayTao", "datetime"), ("@NgaySua", "datetime"));
+        var vehicleMembershipInsert = HasParameters(procedures, "usp_KhoaHoc_XeTap_Insert",
+            ("@MaKH", "text"), ("@BienSoXe", "text"), ("@MaGV", "text"), ("@MaHV", "text"),
+            ("@DiaDiem", "text"), ("@GhiChu", "text"), ("@TrangThai", "bit"),
+            ("@NguoiTao", "text"), ("@NguoiSua", "text"), ("@NgayTao", "datetime"), ("@NgaySua", "datetime"));
+        var membershipTxBehavior =
+            HasSafeMembershipInsertBehavior(definitions, "usp_KhoaHoc_GiaoVien_Insert", "khoahoc_giaovien") &&
+            HasSafeMembershipInsertBehavior(definitions, "usp_KhoaHoc_XeTap_Insert", "khoahoc_xetap");
+
+        // Step 3 (Ảnh 3) — Teacher work schedule insert + subject catalog procedures
+        var teacherWorkInsert = HasParameters(procedures, "usp_LichLV_KhoaHoc_GiaoVien_Insert",
+            ("@MaKH", "text"), ("@MaGV", "text"), ("@TenGV", "text"), ("@BienSoXe", "text"),
+            ("@LoaiGV", "text"), ("@SoHV", "int"), ("@NgayHL", "datetime"), ("@NgayHetHL", "datetime"),
+            ("@GhiChu", "text"), ("@TrangThai", "bit"), ("@NguoiTao", "text"), ("@NguoiSua", "text"),
+            ("@NgayTao", "datetime"), ("@NgaySua", "datetime"), ("@NgayBD", "datetime"), ("@NgayKT", "datetime"),
+            ("@IsKhoaHocGiaoVien", "bit"), ("@MaMonHoc", "int"), ("@TenMonHoc", "text"));
+        var teacherWorkTxBehavior = HasExpectedTeacherWorkNestedTransaction(definitions, "usp_LichLV_KhoaHoc_GiaoVien_Insert");
+        var hasSubjectsProc = definitions.ContainsKey("usp_DM_MonHoc_SelectAll");
+
         if (!teacherValidation) capabilities.Issues.Add("Stored procedure thiếu hoặc sai signature: dbo.usp_CheckWarningLichLVGiaoVien.");
         if (!vehicleValidation) capabilities.Issues.Add("Stored procedure thiếu hoặc sai signature: dbo.usp_CheckWarningLichLSDXeTap.");
         if (!vehicleInsert) capabilities.Issues.Add("Stored procedure thiếu hoặc sai signature: dbo.LichSD_KhoaHoc_XeTap_Insert.");
-        if (!insertTransactionBehavior) capabilities.Issues.Add("Không xác nhận được behavior transaction của dbo.LichSD_KhoaHoc_XeTap_Insert từ sys.sql_modules; chức năng ghi bị khóa.");
+        if (!insertTransactionBehavior) capabilities.Issues.Add("Không xác nhận được behavior transaction của dbo.LichSD_KhoaHoc_XeTap_Insert từ sys.sql_modules; ghi lịch xe bị khóa.");
+        if (!teacherMembershipInsert || !vehicleMembershipInsert) capabilities.Issues.Add("Thiếu hoặc khác chữ ký usp_KhoaHoc_GiaoVien_Insert / usp_KhoaHoc_XeTap_Insert; chức năng Gán GV/Xe vào khóa sẽ bị khóa.");
+        else if (!membershipTxBehavior) capabilities.Issues.Add("Không đọc được định nghĩa usp_KhoaHoc_GiaoVien_Insert / usp_KhoaHoc_XeTap_Insert từ sys.sql_modules; chức năng Gán GV/Xe bị khóa.");
+        if (!teacherWorkInsert) capabilities.Issues.Add("Thiếu hoặc khác chữ ký dbo.usp_LichLV_KhoaHoc_GiaoVien_Insert; chức năng Phân lịch Giáo viên bị khóa.");
+        else if (!teacherWorkTxBehavior) capabilities.Issues.Add("Không xác nhận được transaction của dbo.usp_LichLV_KhoaHoc_GiaoVien_Insert từ sys.sql_modules; ghi lịch GV bị khóa.");
         if (!teacherIdentity) capabilities.Issues.Add("KhoaHoc_GiaoVien.MaLichLV không phải identity seed=1 increment=1.");
         if (!vehicleIdentity) capabilities.Issues.Add("KhoaHoc_XeTap.MaLichSD không phải identity seed=1 increment=1.");
+
         return new DiscoveryReport(connection.ServerVersion, connection.Database,
-            new DatabaseCapabilitiesReport(capabilities, relationships, teacherIdentity, vehicleIdentity, teacherValidation, vehicleValidation, vehicleInsert, insertTransactionBehavior).Build());
+            new DatabaseCapabilitiesReport(
+                capabilities,
+                relationships,
+                teacherIdentity,
+                vehicleIdentity,
+                teacherValidation,
+                vehicleValidation,
+                vehicleInsert,
+                insertTransactionBehavior,
+                teacherMembershipInsert,
+                vehicleMembershipInsert,
+                membershipTxBehavior,
+                teacherWorkInsert,
+                teacherWorkTxBehavior,
+                hasSubjectsProc).Build());
     }
 
     private static async Task<HashSet<string>> ReadForeignKeysAsync(SqlConnection connection, CancellationToken cancellationToken)
@@ -165,6 +240,7 @@ public sealed class DatabaseDiscoveryService
     }
 
     private sealed record Parameter(string Name, string Type);
+
     private static async Task<Dictionary<string, List<Parameter>>> ReadProcedureParametersAsync(SqlConnection connection, CancellationToken cancellationToken)
     {
         const string sql = """
@@ -187,54 +263,130 @@ public sealed class DatabaseDiscoveryService
         return map;
     }
 
-    private static bool HasParameters(Dictionary<string, List<Parameter>> map, string procedure, params (string Name, string Type)[] expected)
+    private static bool HasParameters(Dictionary<string, List<Parameter>> map, string procedure, params (string Name, string ExpectedKind)[] expected)
     {
         if (!map.TryGetValue(procedure, out var actual) || actual.Count != expected.Length) return false;
-        return expected.All(e => actual.Any(a => a.Name.Equals(e.Name, StringComparison.OrdinalIgnoreCase) && a.Type.Equals(e.Type, StringComparison.OrdinalIgnoreCase)));
+        return expected.All(e => actual.Any(a =>
+            a.Name.Equals(e.Name, StringComparison.OrdinalIgnoreCase) &&
+            ParameterTypeMatches(a.Type, e.ExpectedKind)));
     }
+
+    private static bool ParameterTypeMatches(string actualSqlType, string expectedKind) =>
+        expectedKind.Equals("text", StringComparison.OrdinalIgnoreCase)
+            ? TextTypes.Contains(actualSqlType, StringComparer.OrdinalIgnoreCase)
+            : expectedKind.Equals("datetime", StringComparison.OrdinalIgnoreCase)
+                ? DateTypes.Contains(actualSqlType, StringComparer.OrdinalIgnoreCase)
+                : actualSqlType.Equals(expectedKind, StringComparison.OrdinalIgnoreCase);
 
     private static bool TypeMatches(ColumnDefinition actual, (string[] Types, short MinBytes) expected) =>
         expected.Types.Contains(actual.Type, StringComparer.OrdinalIgnoreCase) && (actual.MaxLength < 0 || actual.MaxLength >= expected.MinBytes);
 
-    private static bool HasExpectedNestedTransaction(Dictionary<string, string?> definitions, string procedure)
+    private static string NormalizeSqlDefinition(string definition)
     {
-        if (!definitions.TryGetValue(procedure, out var definition) || string.IsNullOrWhiteSpace(definition)) return false;
-        var normalized = Regex.Replace(definition, @"\s+", " ", RegexOptions.CultureInvariant).Replace("[", string.Empty).Replace("]", string.Empty).ToLowerInvariant();
-        return normalized.Contains("begin transaction", StringComparison.Ordinal) &&
-               normalized.Contains("commit transaction", StringComparison.Ordinal) &&
-               normalized.Contains("rollback transaction", StringComparison.Ordinal) &&
-               normalized.Contains("insert into dbo.khoahoc_xetap", StringComparison.Ordinal) &&
-               Regex.IsMatch(normalized, @"values\s*\([^)]*,\s*0\s*\)", RegexOptions.CultureInvariant);
+        var withoutBlockComments = Regex.Replace(definition, @"/\*.*?\*/", " ", RegexOptions.Singleline | RegexOptions.CultureInvariant);
+        var withoutLineComments = Regex.Replace(withoutBlockComments, @"--[^\r\n]*", " ", RegexOptions.CultureInvariant);
+        return Regex.Replace(withoutLineComments, @"\s+", " ", RegexOptions.CultureInvariant)
+            .Replace("[", string.Empty)
+            .Replace("]", string.Empty)
+            .ToLowerInvariant();
     }
 
-    private sealed class DatabaseCapabilitiesWithIssues(DatabaseCapabilities source, Dictionary<string, bool> found)
+    public static bool HasExpectedNestedTransaction(Dictionary<string, string?> definitions, string procedure)
     {
-        public DatabaseCapabilities Build() => new()
+        if (!definitions.TryGetValue(procedure, out var definition) || string.IsNullOrWhiteSpace(definition)) return false;
+        var normalized = NormalizeSqlDefinition(definition);
+        return Regex.IsMatch(normalized, @"\bbegin\s+tran(saction)?\b", RegexOptions.CultureInvariant) &&
+               Regex.IsMatch(normalized, @"\bcommit\s+tran(saction)?\b", RegexOptions.CultureInvariant) &&
+               Regex.IsMatch(normalized, @"\brollback\s+tran(saction)?\b", RegexOptions.CultureInvariant) &&
+               Regex.IsMatch(normalized, @"\binsert\s+into\s+(dbo\.)?khoahoc_xetap\b", RegexOptions.CultureInvariant) &&
+               Regex.IsMatch(normalized, @"\bvalues\s*\([^)]*,\s*0\s*\)", RegexOptions.CultureInvariant);
+    }
+
+    public static bool HasExpectedTeacherWorkNestedTransaction(Dictionary<string, string?> definitions, string procedure)
+    {
+        if (!definitions.TryGetValue(procedure, out var definition) || string.IsNullOrWhiteSpace(definition)) return false;
+        var normalized = NormalizeSqlDefinition(definition);
+        return Regex.IsMatch(normalized, @"\bbegin\s+tran(saction)?\b", RegexOptions.CultureInvariant) &&
+               Regex.IsMatch(normalized, @"\bcommit\s+tran(saction)?\b", RegexOptions.CultureInvariant) &&
+               Regex.IsMatch(normalized, @"\brollback\s+tran(saction)?\b", RegexOptions.CultureInvariant) &&
+               Regex.IsMatch(normalized, @"\binsert\s+into\s+(dbo\.)?khoahoc_giaovien\b", RegexOptions.CultureInvariant) &&
+               Regex.IsMatch(normalized, @"\bvalues\s*\([^)]*,\s*0\s*,", RegexOptions.CultureInvariant);
+    }
+
+    public static bool HasSafeMembershipInsertBehavior(Dictionary<string, string?> definitions, string procedure, string expectedTableLower)
+    {
+        if (!definitions.TryGetValue(procedure, out var definition) || string.IsNullOrWhiteSpace(definition)) return false;
+        var normalized = NormalizeSqlDefinition(definition);
+        if (!Regex.IsMatch(normalized, $@"\binsert\s+into\s+(dbo\.)?{Regex.Escape(expectedTableLower)}\b", RegexOptions.CultureInvariant))
+            return false;
+        var hasBegin = Regex.IsMatch(normalized, @"\bbegin\s+tran(saction)?\b", RegexOptions.CultureInvariant);
+        if (!hasBegin) return true;
+        return Regex.IsMatch(normalized, @"\bcommit\s+tran(saction)?\b", RegexOptions.CultureInvariant) &&
+               Regex.IsMatch(normalized, @"\brollback\s+tran(saction)?\b", RegexOptions.CultureInvariant);
+    }
+
+    private sealed class DatabaseCapabilitiesWithIssues(DatabaseCapabilities source, Dictionary<string, bool> found, bool hasSubjectCols)
+    {
+        public DatabaseCapabilities Build() => new DatabaseCapabilities
         {
-            HasKhoaHoc = found["KhoaHoc"], HasGiaoVien = found["GiaoVien"], HasXeTap = found["XeTap"],
-            HasKhoaHocGiaoVien = found["KhoaHoc_GiaoVien"], HasKhoaHocXeTap = found["KhoaHoc_XeTap"]
+            HasKhoaHoc = found["KhoaHoc"],
+            HasGiaoVien = found["GiaoVien"],
+            HasXeTap = found["XeTap"],
+            HasKhoaHocGiaoVien = found["KhoaHoc_GiaoVien"],
+            HasKhoaHocXeTap = found["KhoaHoc_XeTap"],
+            HasKhoaHocGiaoVienSubjectColumns = hasSubjectCols
         }.CopyIssues(source.Issues);
     }
 }
 
-internal sealed class DatabaseCapabilitiesReport(DatabaseCapabilities source, HashSet<string> foreignKeys, bool teacherIdentity, bool vehicleIdentity, bool teacherValidation, bool vehicleValidation, bool vehicleInsert, bool insertTransactionBehavior)
+internal sealed class DatabaseCapabilitiesReport(
+    DatabaseCapabilities source,
+    HashSet<string> foreignKeys,
+    bool teacherIdentity,
+    bool vehicleIdentity,
+    bool teacherValidation,
+    bool vehicleValidation,
+    bool vehicleInsert,
+    bool insertTransactionBehavior,
+    bool teacherMembershipInsert,
+    bool vehicleMembershipInsert,
+    bool membershipTxBehavior,
+    bool teacherWorkInsert,
+    bool teacherWorkTxBehavior,
+    bool hasSubjectsProc)
 {
     public DatabaseCapabilities Build()
     {
-        var teacherFk = foreignKeys.Contains("dbo.KhoaHoc_GiaoVien.MaKH>dbo.KhoaHoc.MaKH") && foreignKeys.Contains("dbo.KhoaHoc_GiaoVien.MaGV>dbo.GiaoVien.MaGV");
-        var vehicleFk = foreignKeys.Contains("dbo.KhoaHoc_XeTap.MaKH>dbo.KhoaHoc.MaKH") && foreignKeys.Contains("dbo.KhoaHoc_XeTap.BienSoXe>dbo.XeTap.BienSoXe");
+        var teacherFk = foreignKeys.Contains("dbo.KhoaHoc_GiaoVien.MaKH>dbo.KhoaHoc.MaKH") &&
+                        foreignKeys.Contains("dbo.KhoaHoc_GiaoVien.MaGV>dbo.GiaoVien.MaGV");
+        var vehicleFk = foreignKeys.Contains("dbo.KhoaHoc_XeTap.MaKH>dbo.KhoaHoc.MaKH") &&
+                        foreignKeys.Contains("dbo.KhoaHoc_XeTap.BienSoXe>dbo.XeTap.BienSoXe");
         var result = new DatabaseCapabilities
         {
-            HasKhoaHoc = source.HasKhoaHoc, HasGiaoVien = source.HasGiaoVien, HasXeTap = source.HasXeTap,
-            HasKhoaHocGiaoVien = source.HasKhoaHocGiaoVien, HasKhoaHocXeTap = source.HasKhoaHocXeTap,
-            HasTeacherMembershipForeignKeys = teacherFk, HasVehicleMembershipForeignKeys = vehicleFk,
-            HasTeacherScheduleIdentity = teacherIdentity, HasVehicleScheduleIdentity = vehicleIdentity,
-            HasTeacherScheduleValidation = teacherValidation, HasVehicleScheduleValidation = vehicleValidation,
-            HasVehicleScheduleInsert = vehicleInsert, HasVerifiedInsertTransactionBehavior = insertTransactionBehavior
+            HasKhoaHoc = source.HasKhoaHoc,
+            HasGiaoVien = source.HasGiaoVien,
+            HasXeTap = source.HasXeTap,
+            HasKhoaHocGiaoVien = source.HasKhoaHocGiaoVien,
+            HasKhoaHocXeTap = source.HasKhoaHocXeTap,
+            HasKhoaHocGiaoVienSubjectColumns = source.HasKhoaHocGiaoVienSubjectColumns,
+            HasTeacherMembershipForeignKeys = teacherFk,
+            HasVehicleMembershipForeignKeys = vehicleFk,
+            HasTeacherScheduleIdentity = teacherIdentity,
+            HasVehicleScheduleIdentity = vehicleIdentity,
+            HasTeacherScheduleValidation = teacherValidation,
+            HasVehicleScheduleValidation = vehicleValidation,
+            HasVehicleScheduleInsert = vehicleInsert,
+            HasVerifiedInsertTransactionBehavior = insertTransactionBehavior,
+            HasTeacherMembershipInsert = teacherMembershipInsert,
+            HasVehicleMembershipInsert = vehicleMembershipInsert,
+            HasVerifiedMembershipInsertBehavior = membershipTxBehavior,
+            HasTeacherWorkScheduleInsert = teacherWorkInsert,
+            HasVerifiedTeacherWorkTransactionBehavior = teacherWorkTxBehavior,
+            HasSubjectsProcedure = hasSubjectsProc
         };
         result.Issues.AddRange(source.Issues);
-        if (!teacherFk) result.Issues.Add("Thiếu quan hệ khóa ngoại mong đợi cho giáo viên trong khóa học.");
-        if (!vehicleFk) result.Issues.Add("Thiếu quan hệ khóa ngoại mong đợi cho xe trong khóa học.");
+        if (!teacherFk) result.Issues.Add("Lưu ý: Không thấy đủ ràng buộc khóa ngoại vật lý trên KhoaHoc_GiaoVien (ứng dụng tự kiểm tra qua truy vấn).");
+        if (!vehicleFk) result.Issues.Add("Lưu ý: Không thấy đủ ràng buộc khóa ngoại vật lý trên KhoaHoc_XeTap (ứng dụng tự kiểm tra qua truy vấn).");
         return result;
     }
 }

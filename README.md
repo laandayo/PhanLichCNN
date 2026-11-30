@@ -1,39 +1,40 @@
-# PhanLich
+# PhanLich GPLX v1.0.0 — Quản lý Khóa học & Phân lịch Xe tập, Giáo viên
 
-WPF desktop tool targeting .NET 8 for Windows to assign training vehicles to instructors in an existing GPLX SQL Server database.
+Ứng dụng desktop Windows (**WPF / .NET 8**, phiên bản **1.0.0**) kết nối trực tiếp tới SQL Server của phần mềm đào tạo GPLX, tích hợp giao diện hiện đại (**Light / Dark Mode**, thanh điều hướng thu gọn, thanh cuộn tùy biến, biểu đồ **Calendar trực quan** và bộ lọc đóng/mở gọn).
 
-## Prerequisites
+## 1. Chạy thử nhanh khi phát triển (Development)
 
-- Windows.
-- .NET 8 SDK and Windows Desktop targeting/runtime components.
-- Network access from the client to SQL Server. The client connects directly using `Microsoft.Data.SqlClient`.
-- A database login with read permissions for discovery/reference data and execute permissions for the schedule procedures when writing is enabled.
-
-## Build and run on Windows
+Mở **PowerShell** tại thư mục chứa `PhanLich.sln`:
 
 ```powershell
 dotnet restore PhanLich.sln
-dotnet build PhanLich.sln
-dotnet test PhanLich.sln
-dotnet run --project src/PhanLich/PhanLich.csproj
+dotnet build PhanLich.sln -c Release
+dotnet test PhanLich.sln -c Release
+dotnet run --project src/PhanLich/PhanLich.csproj -c Release
 ```
 
-## Implemented
+## 2. Xuất ra file `.exe` độc lập & Bộ cài đặt Windows Installer (v1.0.0)
 
-- Connection test, visible database list, read-only schema/foreign-key/identity/procedure signature discovery, and compatibility report.
-- Course selection and active teacher/vehicle membership lists.
-- Existing course vehicle schedule view.
-- `.xlsx` import with required header checks and culture-aware date parsing. Missing `MaKH` can only be filled after explicit confirmation for the selected course.
-- Batched reference and existing-schedule reads; local and database overlap validation use the half-open interval rule, so adjacent schedules are allowed.
-- Preview with row status/error information and all-or-nothing batch eligibility.
-- Confirmed write uses `dbo.LichSD_KhoaHoc_XeTap_Insert`; it does not issue direct application `INSERT` statements.
-- Discovery reads the insert procedure definition from `sys.sql_modules`; writing is disabled unless the body is visible and contains the expected explicit begin/commit/rollback and insert structure. A single outer `SERIALIZABLE` transaction then contains the existing procedure calls and inserts on one connection. Its inner `COMMIT` decrements `@@TRANCOUNT`, leaving the outer transaction open. Operation failures request a rollback of the outer transaction. The batch is only reported successful after that outer commit.
-- If SQL Server does not confirm rollback or the commit response is lost, the app reports the outcome as unknown and instructs the user to check the database before retrying.
-- Before each insert, both live warning procedures are called again with identity value `0`. A warning aborts the batch; the app does not retry automatically.
-- Local daily log files omit passwords and connection strings.
+Chạy trực tiếp script đóng gói tự động bằng PowerShell tại thư mục gốc:
 
-## Test status
+```powershell
+powershell -ExecutionPolicy Bypass -File .\build-release.ps1
+```
 
-`ScheduleConflictEngineTests` cover adjacent intervals, partial overlap, contained/enclosing intervals, same start/end, same/different teachers, same/different vehicles, and combined conflicts. They do not require SQL Server.
+Script sẽ tự động chạy Unit Test và sinh ra thư mục `dist/` gồm:
 
-The current execution environment has no `dotnet`, MSBuild, Visual Studio, or C# compiler, so the solution and tests have not been built or run here. Build/test status must be confirmed on a Windows machine with the prerequisites above.
+1. **File `.exe` độc lập chạy ngay (Single-File Portable)**:
+   - Đường dẫn: `dist\PhanLich-v1.0.0-Portable\PhanLich.exe`
+   - Đã nhúng sẵn .NET 8 Runtime bên trong 1 file `.exe` duy nhất — copy sang bất kỳ máy tính Windows 10/11 (64-bit) nào là chạy ngay không cần cài đặt thêm.
+2. **Bộ cài đặt 1-Click (không cần công cụ phụ)**:
+   - Đường dẫn: `dist\PhanLich-v1.0.0-Installer.zip` (chứa `Install-PhanLich.cmd` + `PhanLich.exe`).
+   - Khi chạy `Install-PhanLich.cmd`, phần mềm tự cài vào `%LocalAppData%\Programs\PhanLich`, tạo biểu tượng ngoài **Desktop**, **Start Menu**, và đăng ký phiên bản `1.0.0` trong **Installed Apps** của Windows kèm trình gỡ cài đặt.
+3. **Bộ cài đặt chuẩn Setup Wizard (`dist\PhanLich-Setup-v1.0.0.exe`)**:
+   - Nếu máy build có cài [Inno Setup 6](https://jrsoftware.org/isinfo.php) (hoặc chạy `winget install JRSoftware.InnoSetup` trên PowerShell rồi chạy lại `.\build-release.ps1`), script sẽ tự biên dịch thêm file `installer\PhanLichSetup.iss` thành 1 file cài đặt trình thuật sĩ **`dist\PhanLich-Setup-v1.0.0.exe`**.
+
+## 3. Các phân hệ chính (v1.0.0)
+
+- **Quản lý khóa học**: Chọn và gán Giáo viên, Xe tập vào khóa kèm kiểm tra cấn lịch trước.
+- **Phân lịch Xe tập**: Tự động ghép cặp GV–Xe rảnh, nhập/xuất Excel và ghi nguyên tử vào SQL Server.
+- **Phân lịch Giáo viên**: Tích môn học 1 lần, nạp toàn bộ Giáo viên rảnh của khóa và ghi hàng loạt.
+- **Lịch Tổng quát · Lịch theo Giáo viên · Lịch theo Xe tập · Chi tiết khóa học**: Tra cứu xuyên khóa với **Biểu đồ Calendar trực quan** (thanh nhiệt 12 tháng + lịch tháng 7×6 + cảnh báo trùng lịch) và chế độ Bảng chi tiết.

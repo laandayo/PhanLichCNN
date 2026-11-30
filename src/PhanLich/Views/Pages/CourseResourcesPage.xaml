@@ -1,0 +1,165 @@
+<UserControl x:Class="PhanLich.Views.Pages.CourseResourcesPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Grid>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="*"/>
+    </Grid.RowDefinitions>
+
+    <!-- Course Summary Header Card -->
+    <Border Grid.Row="0" Style="{StaticResource CardBorderStyle}" Margin="0,0,0,10" Padding="12,8">
+      <DockPanel>
+        <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center">
+          <Button x:Name="RefreshCourseBtn" Content="🔄 Làm mới" Click="RefreshCourse_Click"/>
+          <Button x:Name="GoAssignBtn" Content="👥 Quản lý khóa học" Click="GoAssign_Click"/>
+          <Button x:Name="GoBatchBtn" Style="{StaticResource PrimaryButtonStyle}" Content="🚗 Phân lịch Xe tập" Click="GoBatch_Click"/>
+          <Button x:Name="GoTeacherWorkBtn" Style="{StaticResource PrimaryButtonStyle}" Content="🧑‍🏫 Phân lịch Giáo viên" Click="GoTeacherWork_Click"/>
+        </WrapPanel>
+        <StackPanel VerticalAlignment="Center">
+          <TextBlock x:Name="CourseHeaderTitle" Text="Chưa chọn khóa học" FontSize="15" FontWeight="Bold"/>
+          <TextBlock x:Name="CourseHeaderSub" Text="Chọn khóa học trên thanh tiêu đề để xem Giáo viên, Xe tập và các lịch đã lưu." FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis"/>
+        </StackPanel>
+      </DockPanel>
+    </Border>
+
+    <!-- Content Split: Assigned Teachers/Vehicles (Left) &amp; Saved Schedules of Course (Right) -->
+    <Grid Grid.Row="1">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="400"/>
+        <ColumnDefinition Width="*"/>
+      </Grid.ColumnDefinitions>
+
+      <Grid Grid.Column="0" Margin="0,0,10,0">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="*"/>
+          <RowDefinition Height="10"/>
+          <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <Border Grid.Row="0" Style="{StaticResource CardBorderStyle}" Padding="10">
+          <DockPanel>
+            <TextBlock DockPanel.Dock="Top" x:Name="TeacherCountLabel" Text="GIÁO VIÊN ĐÃ GÁN VÀO KHÓA (0)" FontWeight="Bold" FontSize="12.5" Margin="2,0,2,6"/>
+            <DataGrid x:Name="CourseTeachersGrid"
+                      AutoGenerateColumns="False"
+                      IsReadOnly="True"
+                      SelectionMode="Single"
+                      PreviewMouseRightButtonDown="Grid_PreviewMouseRightButtonDown">
+              <DataGrid.ContextMenu>
+                <ContextMenu>
+                  <MenuItem Header="👤 Xem Lịch theo Giáo viên" Click="CtxInspectTeacher_Click"/>
+                  <MenuItem Header="🚗 Đưa sang Phân lịch Xe tập" Click="CtxStageTeacher_Click"/>
+                  <MenuItem Header="🧑‍🏫 Đưa sang Phân lịch Giáo viên" Click="CtxStageTeacherWork_Click"/>
+                  <Separator/>
+                  <MenuItem Header="📋 Copy Mã Giáo viên" Click="CtxCopyTeacherId_Click"/>
+                </ContextMenu>
+              </DataGrid.ContextMenu>
+              <DataGrid.Columns>
+                <DataGridTextColumn Header="Mã GV" Binding="{Binding MaGV}" Width="80"/>
+                <DataGridTextColumn Header="Tên giáo viên" Binding="{Binding DisplayName}" Width="*"/>
+                <DataGridTextColumn Header="Hạng ĐT" Binding="{Binding LoaiHinhDaoTao}" Width="72"/>
+              </DataGrid.Columns>
+            </DataGrid>
+          </DockPanel>
+        </Border>
+
+        <Border Grid.Row="2" Style="{StaticResource CardBorderStyle}" Padding="10">
+          <DockPanel>
+            <TextBlock DockPanel.Dock="Top" x:Name="VehicleCountLabel" Text="XE TẬP ĐÃ GÁN VÀO KHÓA (0)" FontWeight="Bold" FontSize="12.5" Margin="2,0,2,6"/>
+            <DataGrid x:Name="CourseVehiclesGrid"
+                      AutoGenerateColumns="False"
+                      IsReadOnly="True"
+                      SelectionMode="Single"
+                      PreviewMouseRightButtonDown="Grid_PreviewMouseRightButtonDown">
+              <DataGrid.ContextMenu>
+                <ContextMenu>
+                  <MenuItem Header="🚘 Xem Lịch theo Xe tập" Click="CtxInspectVehicle_Click"/>
+                  <MenuItem Header="🚗 Đưa sang Phân lịch Xe tập" Click="CtxStageVehicle_Click"/>
+                  <Separator/>
+                  <MenuItem Header="📋 Copy Biển số xe" Click="CtxCopyVehiclePlate_Click"/>
+                </ContextMenu>
+              </DataGrid.ContextMenu>
+              <DataGrid.Columns>
+                <DataGridTextColumn Header="Biển số" Binding="{Binding BienSoXe}" Width="94"/>
+                <DataGridTextColumn Header="Nhãn hiệu" Binding="{Binding NhanHieu}" Width="*"/>
+                <DataGridTextColumn Header="Hạng" Binding="{Binding HangXe}" Width="56"/>
+                <DataGridTextColumn Header="Loại" Binding="{Binding LoaiXe}" Width="70"/>
+              </DataGrid.Columns>
+            </DataGrid>
+          </DockPanel>
+        </Border>
+      </Grid>
+
+      <!-- Right: Existing Vehicle Schedules + Existing Teacher Work Schedules of Selected Course -->
+      <Grid Grid.Column="1">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="*"/>
+          <RowDefinition Height="10"/>
+          <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <Border Grid.Row="0" Style="{StaticResource CardBorderStyle}" Padding="10">
+          <DockPanel>
+            <TextBlock DockPanel.Dock="Top" x:Name="ExistingScheduleHeader" Text="1. LỊCH SỬ DỤNG XE ĐÃ LƯU TRONG KHÓA (0)" FontWeight="Bold" FontSize="12.5" Margin="2,0,2,6"/>
+            <DataGrid x:Name="CourseSchedulesGrid"
+                      AutoGenerateColumns="False"
+                      IsReadOnly="True"
+                      CanUserSortColumns="True"
+                      PreviewMouseRightButtonDown="Grid_PreviewMouseRightButtonDown">
+              <DataGrid.ContextMenu>
+                <ContextMenu>
+                  <MenuItem Header="👤 Xem Lịch theo Giáo viên" Click="CtxScheduleInspectTeacher_Click"/>
+                  <MenuItem Header="🚘 Xem Lịch theo Xe tập" Click="CtxScheduleInspectVehicle_Click"/>
+                  <Separator/>
+                  <MenuItem Header="📋 Copy Biển số xe" Click="CtxScheduleCopyPlate_Click"/>
+                  <MenuItem Header="📋 Copy Mã Giáo viên" Click="CtxScheduleCopyTeacher_Click"/>
+                </ContextMenu>
+              </DataGrid.ContextMenu>
+              <DataGrid.Columns>
+                <DataGridTextColumn Header="MaLichSD" Binding="{Binding MaLichSD}" Width="80"/>
+                <DataGridTextColumn Header="Mã GV" Binding="{Binding MaGV}" Width="84"/>
+                <DataGridTextColumn Header="Tên giáo viên" Binding="{Binding TenGV}" Width="165"/>
+                <DataGridTextColumn Header="Biển số xe" Binding="{Binding BienSoXe}" Width="98"/>
+                <DataGridTextColumn Header="Ngày BĐ" Binding="{Binding NgayBD, StringFormat={}{0:dd/MM/yyyy HH:mm}}" Width="136"/>
+                <DataGridTextColumn Header="Ngày KT" Binding="{Binding NgayKT, StringFormat={}{0:dd/MM/yyyy HH:mm}}" Width="136"/>
+                <DataGridTextColumn Header="Địa điểm" Binding="{Binding DiaDiem}" Width="*"/>
+                <DataGridTextColumn Header="Ghi chú" Binding="{Binding GhiChu}" Width="*"/>
+                <DataGridCheckBoxColumn Header="Active" Binding="{Binding TrangThai, Mode=OneWay}" Width="58"/>
+              </DataGrid.Columns>
+            </DataGrid>
+          </DockPanel>
+        </Border>
+
+        <Border Grid.Row="2" Style="{StaticResource CardBorderStyle}" Padding="10">
+          <DockPanel>
+            <TextBlock DockPanel.Dock="Top" x:Name="ExistingWorkScheduleHeader" Text="2. LỊCH LÀM VIỆC GIÁO VIÊN ĐÃ LƯU TRONG KHÓA (0)" FontWeight="Bold" FontSize="12.5" Margin="2,0,2,6"/>
+            <DataGrid x:Name="CourseWorkSchedulesGrid"
+                      AutoGenerateColumns="False"
+                      IsReadOnly="True"
+                      CanUserSortColumns="True"
+                      PreviewMouseRightButtonDown="Grid_PreviewMouseRightButtonDown">
+              <DataGrid.ContextMenu>
+                <ContextMenu>
+                  <MenuItem Header="👤 Xem Lịch theo Giáo viên" Click="CtxWorkScheduleInspectTeacher_Click"/>
+                  <Separator/>
+                  <MenuItem Header="📋 Copy Mã Giáo viên" Click="CtxWorkScheduleCopyTeacher_Click"/>
+                  <MenuItem Header="📋 Copy Chuỗi mã môn" Click="CtxWorkScheduleCopySubjects_Click"/>
+                </ContextMenu>
+              </DataGrid.ContextMenu>
+              <DataGrid.Columns>
+                <DataGridTextColumn Header="MaLichLV" Binding="{Binding MaLichLV}" Width="80"/>
+                <DataGridTextColumn Header="Mã GV" Binding="{Binding MaGV}" Width="84"/>
+                <DataGridTextColumn Header="Tên giáo viên" Binding="{Binding TenGV}" Width="170"/>
+                <DataGridTextColumn Header="Ngày BĐ" Binding="{Binding NgayBD, StringFormat={}{0:dd/MM/yyyy HH:mm}}" Width="136"/>
+                <DataGridTextColumn Header="Ngày KT" Binding="{Binding NgayKT, StringFormat={}{0:dd/MM/yyyy HH:mm}}" Width="136"/>
+                <DataGridTextColumn Header="Mã môn dạy" Binding="{Binding TenMonHoc}" Width="160"/>
+                <DataGridTextColumn Header="Ghi chú" Binding="{Binding GhiChu}" Width="*"/>
+                <DataGridCheckBoxColumn Header="Active" Binding="{Binding TrangThai, Mode=OneWay}" Width="58"/>
+              </DataGrid.Columns>
+            </DataGrid>
+          </DockPanel>
+        </Border>
+      </Grid>
+    </Grid>
+  </Grid>
+</UserControl>
