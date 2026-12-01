@@ -97,6 +97,15 @@
               </StackPanel>
             </RadioButton>
 
+            <TextBlock x:Name="NavGroupExamLabel" Text="KẾT QUẢ ĐÀO TẠO" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}" Margin="12,12,0,4"/>
+
+            <RadioButton x:Name="NavExamResults" GroupName="MainNav" Style="{StaticResource NavRadioStyle}" Checked="NavExamResults_Checked" ToolTip="Nhập điểm Đào tạo từ 2 file Excel (Điểm 5 môn &amp; DAT)">
+              <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <TextBlock Text="🎓" Width="22" TextAlignment="Center" FontSize="14"/>
+                <TextBlock x:Name="NavExamResultsText" Text="Nhập điểm Đào tạo" Margin="8,0,0,0"/>
+              </StackPanel>
+            </RadioButton>
+
             <TextBlock x:Name="NavGroupLookupLabel" Text="TRA CỨU LỊCH" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}" Margin="12,12,0,4"/>
 
             <RadioButton x:Name="NavOverview" GroupName="MainNav" Style="{StaticResource NavRadioStyle}" Checked="NavOverview_Checked" ToolTip="Lịch Tổng quát xuyên khóa học">
@@ -165,6 +174,7 @@
                 <MenuItem Header="👥 Quản lý khóa học (Gán Giáo viên &amp; Xe)" Click="CtxGoAssign_Click"/>
                 <MenuItem Header="🚗 Phân lịch Xe tập cho khóa này" Click="CtxGoBatch_Click"/>
                 <MenuItem Header="🧑‍🏫 Phân lịch Giáo viên cho khóa này" Click="CtxGoTeacherWork_Click"/>
+                <MenuItem Header="🎓 Nhập điểm Đào tạo cho khóa này" Click="CtxGoExamResults_Click"/>
                 <MenuItem Header="📚 Xem chi tiết Tài nguyên &amp; Lịch khóa này" Click="CtxGoCourse_Click"/>
                 <Separator/>
                 <MenuItem Header="📋 Copy Mã khóa học đang chọn" Click="CtxCopySelectedCourse_Click"/>

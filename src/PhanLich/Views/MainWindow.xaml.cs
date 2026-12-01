@@ -16,6 +16,7 @@ public partial class MainWindow : Window
     private readonly CourseAssignmentPage _assignPage;
     private readonly BatchSchedulePage _batchPage;
     private readonly TeacherWorkBatchPage _teacherWorkPage;
+    private readonly StudentExamResultsPage _examResultsPage;
     private readonly CourseResourcesPage _coursePage;
     private readonly OverviewPage _overviewPage;
     private readonly TeacherSchedulePage _teachersPage;
@@ -30,6 +31,7 @@ public partial class MainWindow : Window
         _assignPage = new CourseAssignmentPage(_shell);
         _batchPage = new BatchSchedulePage(_shell);
         _teacherWorkPage = new TeacherWorkBatchPage(_shell);
+        _examResultsPage = new StudentExamResultsPage(_shell);
         _coursePage = new CourseResourcesPage(_shell);
         _overviewPage = new OverviewPage(_shell);
         _teachersPage = new TeacherSchedulePage(_shell);
@@ -64,12 +66,14 @@ public partial class MainWindow : Window
         var vis = collapsed ? Visibility.Collapsed : Visibility.Visible;
         BrandPanel.Visibility = vis;
         NavGroupManageLabel.Visibility = vis;
+        NavGroupExamLabel.Visibility = vis;
         NavGroupLookupLabel.Visibility = vis;
         NavGroupSysLabel.Visibility = vis;
 
         NavAssignText.Visibility = vis;
         NavBatchText.Visibility = vis;
         NavTeacherWorkText.Visibility = vis;
+        NavExamResultsText.Visibility = vis;
         NavCourseText.Visibility = vis;
         NavOverviewText.Visibility = vis;
         NavTeachersText.Visibility = vis;
@@ -103,6 +107,12 @@ public partial class MainWindow : Window
                 PageHost.Content = _teacherWorkPage;
                 PageTitleText.Text = "Phân lịch Giáo viên";
                 PageSubtitleText.Text = "Tích môn học 1 lần, nạp danh sách Giáo viên rảnh của khóa và lưu hàng loạt";
+                break;
+            case AppPageId.StudentExamResults:
+                NavExamResults.IsChecked = true;
+                PageHost.Content = _examResultsPage;
+                PageTitleText.Text = "Nhập điểm Đào tạo";
+                PageSubtitleText.Text = "Bóc tách tự động từ 2 file Excel gốc (Điểm 5 môn & DAT Giờ/Km), đối soát nháp và lưu vào SQL Server";
                 break;
             case AppPageId.CourseResources:
                 NavCourse.IsChecked = true;
@@ -256,6 +266,7 @@ public partial class MainWindow : Window
     private void NavAssign_Checked(object sender, RoutedEventArgs e) { if (IsLoaded && PageHost.Content != _assignPage) NavigateToPage(AppPageId.CourseAssignment); }
     private void NavBatch_Checked(object sender, RoutedEventArgs e) { if (IsLoaded && PageHost.Content != _batchPage) NavigateToPage(AppPageId.BatchSchedule); }
     private void NavTeacherWork_Checked(object sender, RoutedEventArgs e) { if (IsLoaded && PageHost.Content != _teacherWorkPage) NavigateToPage(AppPageId.TeacherWorkBatch); }
+    private void NavExamResults_Checked(object sender, RoutedEventArgs e) { if (IsLoaded && PageHost.Content != _examResultsPage) NavigateToPage(AppPageId.StudentExamResults); }
     private void NavCourse_Checked(object sender, RoutedEventArgs e) { if (IsLoaded && PageHost.Content != _coursePage) NavigateToPage(AppPageId.CourseResources); }
     private void NavOverview_Checked(object sender, RoutedEventArgs e) { if (IsLoaded && PageHost.Content != _overviewPage) NavigateToPage(AppPageId.Overview); }
     private void NavTeachers_Checked(object sender, RoutedEventArgs e) { if (IsLoaded && PageHost.Content != _teachersPage) NavigateToPage(AppPageId.Teachers); }
@@ -276,6 +287,7 @@ public partial class MainWindow : Window
     private void CtxGoAssign_Click(object sender, RoutedEventArgs e) => NavigateToPage(AppPageId.CourseAssignment);
     private void CtxGoBatch_Click(object sender, RoutedEventArgs e) => NavigateToPage(AppPageId.BatchSchedule);
     private void CtxGoTeacherWork_Click(object sender, RoutedEventArgs e) => NavigateToPage(AppPageId.TeacherWorkBatch);
+    private void CtxGoExamResults_Click(object sender, RoutedEventArgs e) => NavigateToPage(AppPageId.StudentExamResults);
     private void CtxGoCourse_Click(object sender, RoutedEventArgs e) => NavigateToPage(AppPageId.CourseResources);
     private void CtxCopySelectedCourse_Click(object sender, RoutedEventArgs e) => DataGridContextHelper.CopyToClipboard(_shell.SelectedCourse?.MaKH);
 

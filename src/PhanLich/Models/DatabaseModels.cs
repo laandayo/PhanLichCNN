@@ -49,11 +49,15 @@ public sealed class DatabaseCapabilities
     public bool HasTeacherWorkScheduleInsert { get; init; }
     public bool HasVerifiedTeacherWorkTransactionBehavior { get; init; }
     public bool HasSubjectsProcedure { get; init; }
+    public bool HasNguoiLX { get; init; }
+    public bool HasStudentResultUpdateProc { get; init; }
+    public bool HasVerifiedStudentResultTxBehavior { get; init; }
 
     public bool CanLoadCourses => HasKhoaHoc;
     public bool CanLoadTeachers => HasKhoaHoc && HasGiaoVien && HasKhoaHocGiaoVien;
     public bool CanLoadVehicles => HasKhoaHoc && HasXeTap && HasKhoaHocXeTap;
     public bool CanEnterScheduling => CanLoadCourses && CanLoadTeachers && CanLoadVehicles;
+    public bool CanLoadCourseStudents => CanLoadCourses && HasNguoiLX;
 
     public bool CanWriteCourseMemberships =>
         CanEnterScheduling &&
@@ -74,6 +78,11 @@ public sealed class DatabaseCapabilities
         HasTeacherScheduleValidation &&
         HasTeacherScheduleIdentity &&
         HasVerifiedTeacherWorkTransactionBehavior;
+
+    public bool CanWriteStudentExamResults =>
+        CanLoadCourseStudents &&
+        HasStudentResultUpdateProc &&
+        HasVerifiedStudentResultTxBehavior;
 
     public List<string> Issues { get; } = [];
 }
