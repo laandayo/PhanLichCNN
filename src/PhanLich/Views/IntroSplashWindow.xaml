@@ -1,0 +1,24 @@
+<Window x:Class="PhanLich.Views.IntroSplashWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="PhanLich GPLX"
+        Width="520"
+        Height="520"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        ResizeMode="NoResize"
+        WindowStartupLocation="CenterScreen"
+        Topmost="True"
+        ShowInTaskbar="True"
+        KeyDown="Window_KeyDown">
+  <Grid HorizontalAlignment="Center" VerticalAlignment="Center">
+    <Border CornerRadius="22" ClipToBounds="True" Padding="0" Background="Transparent">
+      <Image x:Name="IntroGifImage"
+             Width="498"
+             Height="498"
+             Stretch="Uniform"
+             RenderOptions.BitmapScalingMode="HighQuality"/>
+    </Border>
+  </Grid>
+</Window>

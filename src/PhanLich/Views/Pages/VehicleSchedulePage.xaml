@@ -79,7 +79,7 @@
               <DataGridTextColumn Header="Hạng" Binding="{Binding HangXe}" Width="50"/>
               <DataGridTextColumn Header="Trạng thái" Binding="{Binding WindowStatusText}" Width="105"/>
               <DataGridTextColumn Header="Số lịch" Binding="{Binding ActiveScheduleCount}" Width="54"/>
-              <DataGridCheckBoxColumn Header="Khóa" Binding="{Binding IsInSelectedCourse, Mode=OneWay}" Width="50"/>
+              <DataGridCheckBoxColumn Header="Khóa" Binding="{Binding IsInSelectedCourse, Mode=OneWay}" ElementStyle="{StaticResource GridReadOnlyCheckBoxStyle}" Width="50"/>
             </DataGrid.Columns>
           </DataGrid>
         </DockPanel>

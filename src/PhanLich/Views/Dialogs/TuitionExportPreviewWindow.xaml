@@ -1,0 +1,83 @@
+<Window x:Class="PhanLich.Views.Dialogs.TuitionExportPreviewWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Xem trước File Excel Mẫu trước khi tải xuống"
+        Width="1180" Height="680" MinWidth="900" MinHeight="480"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource AppBackgroundBrush}"
+        Foreground="{DynamicResource TextPrimaryBrush}">
+  <Border Margin="14" Style="{StaticResource CardBorderStyle}" Padding="14">
+    <Grid>
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto"/>
+        <RowDefinition Height="Auto"/>
+        <RowDefinition Height="*"/>
+        <RowDefinition Height="Auto"/>
+      </Grid.RowDefinitions>
+
+      <StackPanel Grid.Row="0" Margin="0,0,0,8">
+        <TextBlock x:Name="PreviewTitleText" Text="XEM TRƯỚC DANH SÁCH HỌC VIÊN XUẤT RA EXCEL" FontWeight="Bold" FontSize="15"/>
+        <TextBlock x:Name="PreviewSubtitleText"
+                   Text="Kiểm tra hoặc chỉnh nhanh cột SĐT / Ghi Chú ngay bên dưới trước khi bấm Tải xuống File Excel (.xlsx)."
+                   FontSize="12"
+                   Foreground="{DynamicResource TextSecondaryBrush}"
+                   Margin="0,3,0,0"
+                   TextWrapping="Wrap"/>
+      </StackPanel>
+
+      <Border Grid.Row="1" Style="{StaticResource SubtlePanelStyle}" Padding="10,7" Margin="0,0,0,8">
+        <WrapPanel VerticalAlignment="Center">
+          <CheckBox x:Name="IncludeSttCheck"
+                    Content="Kèm cột STT ở đầu bảng (giống mẫu File 2)"
+                    IsChecked="True"
+                    FontWeight="SemiBold"
+                    Margin="4,2,16,2"
+                    Checked="IncludeSttCheck_Changed"
+                    Unchecked="IncludeSttCheck_Changed"/>
+
+          <CheckBox x:Name="IncludeDetailSheetCheck"
+                    Content="Kèm thêm Sheet 2 'DoiSoatHocPhi' (báo cáo chi tiết trạng thái nộp tiền toàn khóa)"
+                    IsChecked="False"
+                    Margin="4,2,8,2"/>
+        </WrapPanel>
+      </Border>
+
+      <DataGrid Grid.Row="2"
+                x:Name="ExportPreviewGrid"
+                AutoGenerateColumns="False"
+                IsReadOnly="False"
+                CanUserAddRows="False"
+                CanUserDeleteRows="False"
+                CanUserSortColumns="True"
+                SelectionMode="Extended">
+        <DataGrid.Columns>
+          <DataGridTextColumn x:Name="ColStt" Header="STT" Binding="{Binding ExportStt}" IsReadOnly="True" Width="56"/>
+          <DataGridTextColumn Header="Họ và tên" Binding="{Binding Row.HoVaTen}" IsReadOnly="True" Width="185"/>
+          <DataGridTextColumn Header="Ngày sinh" Binding="{Binding Row.NgaySinhDisplay}" IsReadOnly="True" Width="100"/>
+          <DataGridTextColumn Header="Giới tính" Binding="{Binding Row.GioiTinh}" IsReadOnly="True" Width="78"/>
+          <DataGridTextColumn Header="Số CMND/ HC" Binding="{Binding Row.SoCCCD}" IsReadOnly="True" Width="125"/>
+          <DataGridTextColumn Header="Địa chỉ thường trú" Binding="{Binding Row.DiaChiThuongTru}" IsReadOnly="True" Width="*" MinWidth="210"/>
+          <DataGridTextColumn Header="SĐT ✎" Binding="{Binding Row.SoDienThoaiExport, UpdateSourceTrigger=PropertyChanged}" Width="115"/>
+          <DataGridTextColumn Header="Ghi Chú ✎" Binding="{Binding Row.GhiChuExport, UpdateSourceTrigger=PropertyChanged}" Width="95"/>
+          <DataGridTextColumn Header="Mã đăng ký" Binding="{Binding Row.MaDK}" IsReadOnly="True" Width="170"/>
+        </DataGrid.Columns>
+      </DataGrid>
+
+      <DockPanel Grid.Row="3" Margin="0,12,0,0">
+        <TextBlock x:Name="RowCountHintText"
+                   VerticalAlignment="Center"
+                   FontWeight="SemiBold"
+                   Foreground="{DynamicResource TextSecondaryBrush}"/>
+
+        <WrapPanel DockPanel.Dock="Right" HorizontalAlignment="Right" VerticalAlignment="Center">
+          <Button Content="Đóng lại để chọn tiếp" Padding="12,6" IsCancel="True" Click="Cancel_Click"/>
+          <Button Style="{StaticResource SuccessButtonStyle}"
+                  Content="💾 Tải xuống File Excel (.xlsx)"
+                  IsDefault="True"
+                  Padding="16,6"
+                  Click="SaveExcel_Click"/>
+        </WrapPanel>
+      </DockPanel>
+    </Grid>
+  </Border>
+</Window>

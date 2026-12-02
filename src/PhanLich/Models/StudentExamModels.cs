@@ -24,8 +24,15 @@ public sealed record CourseStudentRecord(
     double? ExistingKmDuong = null,
     double? ExistingGioHinh = null,
     double? ExistingKmHinh = null,
-    string? ExistingKetLuan = null)
+    string? ExistingKetLuan = null,
+    string GioiTinh = "",
+    string DiaChiThuongTru = "",
+    string SoDienThoai = "",
+    string GhiChu = "")
 {
+    public int? BirthYear => NgaySinh?.Year
+        ?? (StudentIdentityNormalizer.TryExtractBirthYear(NgaySinhDisplay, null, out var y) ? y : null);
+
     public bool HasExistingSavedResult =>
         ExistingDiemLyThuyet is not null ||
         ExistingDiemDuong is not null ||
@@ -425,6 +432,83 @@ public static class StudentIdentityNormalizer
         var nfc = name.Trim().Normalize(NormalizationForm.FormC);
         var collapsed = Regex.Replace(nfc, @"\s+", " ");
         return collapsed.ToUpper(CultureInfo.GetCultureInfo("vi-VN"));
+    }
+
+    public static string NormalizeUnsignedName(string? name)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return string.Empty;
+        var decomposed = name.Trim().Normalize(NormalizationForm.FormD);
+        var sb = new StringBuilder(decomposed.Length);
+        foreach (var ch in decomposed)
+        {
+            if (CharUnicodeInfo.GetUnicodeCategory(ch) == UnicodeCategory.NonSpacingMark) continue;
+            sb.Append(ch switch
+            {
+                'đ' or 'Đ' or 'ð' or 'Ð' => 'D',
+                '\r' or '\n' or '\t' or '\u00A0' => ' ',
+                _ => char.ToUpperInvariant(ch)
+            });
+        }
+        return Regex.Replace(sb.ToString(), @"\s+", " ").Trim();
+    }
+
+    public static bool TryExtractBirthYear(string? raw, DateTime? parsedDate, out int year)
+    {
+        if (parsedDate is DateTime dt && dt.Year is >= 1920 and <= 2030)
+        {
+            year = dt.Year;
+            return true;
+        }
+        year = 0;
+        if (string.IsNullOrWhiteSpace(raw)) return false;
+        if (TryParseDate(raw, out var d) && d.Year is >= 1920 and <= 2030)
+        {
+            year = d.Year;
+            return true;
+        }
+        var trimmed = raw.Trim().TrimStart('\'');
+        if (trimmed.Length == 4 && int.TryParse(trimmed, NumberStyles.None, CultureInfo.InvariantCulture, out var exactYr) && exactYr is >= 1920 and <= 2030)
+        {
+            year = exactYr;
+            return true;
+        }
+        var m = Regex.Match(trimmed, @"\b(19\d{2}|20[0-2]\d)\b");
+        if (m.Success && int.TryParse(m.Groups[1].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var regexYr))
+        {
+            year = regexYr;
+            return true;
+        }
+        return false;
+    }
+
+    public static string NormalizeGender(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return string.Empty;
+        var t = raw.Trim();
+        if (t.Equals("M", StringComparison.OrdinalIgnoreCase) ||
+            t.Equals("Nam", StringComparison.OrdinalIgnoreCase) ||
+            t.Equals("1", StringComparison.OrdinalIgnoreCase) ||
+            t.Equals("True", StringComparison.OrdinalIgnoreCase))
+            return "Nam";
+
+        if (t.Equals("F", StringComparison.OrdinalIgnoreCase) ||
+            t.Equals("Nữ", StringComparison.OrdinalIgnoreCase) ||
+            t.Equals("Nu", StringComparison.OrdinalIgnoreCase) ||
+            t.Equals("0", StringComparison.OrdinalIgnoreCase) ||
+            t.Equals("2", StringComparison.OrdinalIgnoreCase) ||
+            t.Equals("False", StringComparison.OrdinalIgnoreCase))
+            return "Nữ";
+
+        return t;
+    }
+
+    public static string CleanPhoneNumber(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return string.Empty;
+        var cleaned = Regex.Replace(raw.Trim().TrimStart('\''), @"[\s.\-]+", "");
+        if (cleaned.Length == 9 && cleaned.All(char.IsDigit) && cleaned[0] is >= '3' and <= '9')
+            return "0" + cleaned; // Recover leading zero stripped by numeric Excel cell on 10-digit VN mobile
+        return cleaned;
     }
 
     public static string NormalizeIdCard(string? raw)

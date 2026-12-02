@@ -68,7 +68,7 @@ foreach ($ShortcutPath in @(
     $Shortcut = $WshShell.CreateShortcut($ShortcutPath)
     $Shortcut.TargetPath = Join-Path $InstallDir "PhanLich.exe"
     $Shortcut.WorkingDirectory = $InstallDir
-    $Shortcut.Description = "PhanLich GPLX v1.0.0"
+    $Shortcut.Description = "PhanLich GPLX v1.3.0"
     $Shortcut.Save()
 }
 

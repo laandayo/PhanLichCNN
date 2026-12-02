@@ -2,6 +2,7 @@ using System.IO;
 using System.Windows;
 using PhanLich.Settings;
 using PhanLich.Themes;
+using PhanLich.Views;
 
 namespace PhanLich;
 
@@ -22,5 +23,28 @@ public partial class App : Application
         }
         catch (IOException) { /* unavailable local logging must not stop the app */ }
         catch (UnauthorizedAccessException) { /* unavailable local logging must not stop the app */ }
+
+        ShutdownMode = ShutdownMode.OnExplicitShutdown;
+
+        var mainOpened = false;
+        var intro = new IntroSplashWindow();
+
+        void OpenMainWindowOnce()
+        {
+            if (mainOpened) return;
+            mainOpened = true;
+
+            var mainWindow = new MainWindow();
+            MainWindow = mainWindow;
+            ShutdownMode = ShutdownMode.OnMainWindowClose;
+            mainWindow.Show();
+            mainWindow.Activate();
+
+            if (intro.IsVisible)
+                intro.Close();
+        }
+
+        intro.IntroCompleted += OpenMainWindowOnce;
+        intro.Show();
     }
 }

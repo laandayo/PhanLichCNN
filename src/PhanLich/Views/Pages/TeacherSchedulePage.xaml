@@ -80,7 +80,7 @@
               <DataGridTextColumn Header="Họ và tên" Binding="{Binding TenGV}" Width="*"/>
               <DataGridTextColumn Header="Lịch Xe" Binding="{Binding WindowStatusText}" Width="90"/>
               <DataGridTextColumn Header="Lịch LV" Binding="{Binding WorkWindowStatusText}" Width="105"/>
-              <DataGridCheckBoxColumn Header="Khóa" Binding="{Binding IsInSelectedCourse, Mode=OneWay}" Width="50"/>
+              <DataGridCheckBoxColumn Header="Khóa" Binding="{Binding IsInSelectedCourse, Mode=OneWay}" ElementStyle="{StaticResource GridReadOnlyCheckBoxStyle}" Width="50"/>
             </DataGrid.Columns>
           </DataGrid>
         </DockPanel>

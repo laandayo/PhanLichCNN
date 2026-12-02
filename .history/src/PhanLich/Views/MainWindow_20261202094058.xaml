@@ -1,0 +1,256 @@
+<Window x:Class="PhanLich.Views.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Phần Mềm Support GPLX v1.3.0 — Dành riêng cho mistah AnĐT"
+        Height="950" Width="1580" MinHeight="720" MinWidth="1160"
+        Background="{DynamicResource AppBackgroundBrush}"
+        Foreground="{DynamicResource TextPrimaryBrush}"
+        WindowStartupLocation="CenterScreen">
+  <Grid>
+    <Grid.ColumnDefinitions>
+      <ColumnDefinition x:Name="SidebarColumn" Width="232"/>
+      <ColumnDefinition Width="*"/>
+    </Grid.ColumnDefinitions>
+
+    <!-- Collapsible Left Navigation Sidebar -->
+    <Border Grid.Column="0"
+            Background="{DynamicResource SidebarBackgroundBrush}"
+            BorderBrush="{DynamicResource SidebarBorderBrush}"
+            BorderThickness="0,0,1,0">
+      <DockPanel x:Name="SidebarDock" Margin="8,12,8,10">
+        <!-- Brand Header + Sidebar Collapse/Expand Button -->
+        <DockPanel DockPanel.Dock="Top" Margin="4,2,4,14">
+          <Button DockPanel.Dock="Right"
+                  x:Name="SidebarToggleBtn"
+                  Content="◀"
+                  Padding="8,5"
+                  Margin="0"
+                  ToolTip="Thu gọn / Mở rộng thanh điều hướng trái"
+                  Click="SidebarToggle_Click"/>
+
+          <StackPanel x:Name="BrandPanel" Orientation="Horizontal" VerticalAlignment="Center">
+            <Border Width="34" Height="34" CornerRadius="8" Background="{DynamicResource AccentBrush}" Margin="0,0,9,0">
+              <TextBlock Text="GPLX" FontWeight="Bold" FontSize="14" Foreground="{DynamicResource AccentForegroundBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <StackPanel VerticalAlignment="Center">
+              <TextBlock Text="PhanLich GPLX" FontWeight="Bold" FontSize="14.5"/>
+              <TextBlock Text="Phiên bản 1.3.0" FontSize="11" Foreground="{DynamicResource TextMutedBrush}"/>
+              <TextBlock Text="Made by PT Khánh Lân" FontSize="11" Foreground="{DynamicResource TextMutedBrush}"/>
+            </StackPanel>
+          </StackPanel>
+        </DockPanel>
+
+        <!-- Bottom Connection Indicator Card -->
+        <Border DockPanel.Dock="Bottom"
+                x:Name="SidebarConnCard"
+                Style="{StaticResource SubtlePanelStyle}"
+                Margin="2,8,2,0"
+                Padding="9,8"
+                Cursor="Hand"
+                MouseLeftButtonUp="SidebarConnectionCard_Click"
+                ToolTip="Nhấp để mở trang Kết nối &amp; Cài đặt">
+          <Border.ContextMenu>
+            <ContextMenu>
+              <MenuItem Header="⚙️ Mở trang Kết nối &amp; Cài đặt" Click="CtxNavSettings_Click"/>
+              <MenuItem Header="🔄 Đồng bộ dữ liệu từ SQL Server" Click="QuickSync_Click"/>
+              <MenuItem Header="🌗 Đổi giao diện Sáng / Tối" Click="ThemeToggle_Click"/>
+            </ContextMenu>
+          </Border.ContextMenu>
+          <StackPanel>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" x:Name="ConnHeaderRow">
+              <Border x:Name="ConnDot" Width="10" Height="10" CornerRadius="5" Background="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,7,0"/>
+              <TextBlock x:Name="SidebarConnTitle" Text="Chưa kết nối DB" FontWeight="SemiBold" FontSize="12"/>
+            </StackPanel>
+            <TextBlock x:Name="SidebarConnDetail" Text="Nhấp để cấu hình SQL Server" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
+          </StackPanel>
+        </Border>
+
+        <!-- Navigation Menu Items -->
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+          <StackPanel>
+            <TextBlock x:Name="NavGroupManageLabel" Text="QUẢN LÝ &amp; PHÂN LỊCH" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}" Margin="12,2,0,4"/>
+
+            <RadioButton x:Name="NavAssign" GroupName="MainNav" Style="{StaticResource NavRadioStyle}" Checked="NavAssign_Checked" ToolTip="Quản lý khóa học (Gán Giáo viên &amp; Xe tập)">
+              <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Border Width="22" Height="22" VerticalAlignment="Center">
+                  <Path Style="{StaticResource NavVectorIconStyle}" Data="{StaticResource IconCourseManageGeometry}"/>
+                </Border>
+                <TextBlock x:Name="NavAssignText" Text="Quản lý khóa học" Margin="9,0,0,0" VerticalAlignment="Center"/>
+              </StackPanel>
+            </RadioButton>
+
+            <RadioButton x:Name="NavBatch" GroupName="MainNav" Style="{StaticResource NavRadioStyle}" Checked="NavBatch_Checked" ToolTip="Phân lịch Xe tập (Tự động ghép cặp &amp; Excel)">
+              <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Border Width="22" Height="22" VerticalAlignment="Center">
+                  <Path Style="{StaticResource NavVectorIconStyle}" Data="{StaticResource IconVehicleScheduleGeometry}"/>
+                </Border>
+                <TextBlock x:Name="NavBatchText" Text="Phân lịch Xe tập" Margin="9,0,0,0" VerticalAlignment="Center"/>
+              </StackPanel>
+            </RadioButton>
+
+            <RadioButton x:Name="NavTeacherWork" GroupName="MainNav" Style="{StaticResource NavRadioStyle}" Checked="NavTeacherWork_Checked" ToolTip="Phân lịch Giáo viên (Lịch làm việc hàng loạt)">
+              <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Border Width="22" Height="22" VerticalAlignment="Center">
+                  <Path Style="{StaticResource NavVectorIconStyle}" Data="{StaticResource IconTeacherWorkGeometry}"/>
+                </Border>
+                <TextBlock x:Name="NavTeacherWorkText" Text="Phân lịch Giáo viên" Margin="9,0,0,0" VerticalAlignment="Center"/>
+              </StackPanel>
+            </RadioButton>
+
+            <RadioButton x:Name="NavCourse" GroupName="MainNav" Style="{StaticResource NavRadioStyle}" Checked="NavCourse_Checked" ToolTip="Tài nguyên &amp; Lịch đã lưu của Khóa học">
+              <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Border Width="22" Height="22" VerticalAlignment="Center">
+                  <Path Style="{StaticResource NavVectorIconStyle}" Data="{StaticResource IconCourseDetailGeometry}"/>
+                </Border>
+                <TextBlock x:Name="NavCourseText" Text="Chi tiết khóa học" Margin="9,0,0,0" VerticalAlignment="Center"/>
+              </StackPanel>
+            </RadioButton>
+
+            <TextBlock x:Name="NavGroupExamLabel" Text="HỌC VIÊN &amp; ĐÀO TẠO" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}" Margin="12,12,0,4"/>
+
+            <RadioButton x:Name="NavExamResults" GroupName="MainNav" Style="{StaticResource NavRadioStyle}" Checked="NavExamResults_Checked" ToolTip="Nhập điểm Đào tạo từ 2 file Excel (Điểm 5 môn &amp; DAT)">
+              <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Border Width="22" Height="22" VerticalAlignment="Center">
+                  <Path Style="{StaticResource NavVectorIconStyle}" Data="{StaticResource IconExamResultsGeometry}"/>
+                </Border>
+                <TextBlock x:Name="NavExamResultsText" Text="Nhập điểm Đào tạo" Margin="9,0,0,0" VerticalAlignment="Center"/>
+              </StackPanel>
+            </RadioButton>
+
+            <RadioButton x:Name="NavTuition" GroupName="MainNav" Style="{StaticResource NavRadioStyle}" Checked="NavTuition_Checked" ToolTip="Đối soát Học phí theo Khóa học &amp; Xuất danh sách Lớp chuẩn">
+              <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Border Width="22" Height="22" VerticalAlignment="Center">
+                  <Path Style="{StaticResource NavVectorIconStyle}" Data="{StaticResource IconTuitionGeometry}"/>
+                </Border>
+                <TextBlock x:Name="NavTuitionText" Text="Đối soát Học phí" Margin="9,0,0,0" VerticalAlignment="Center"/>
+              </StackPanel>
+            </RadioButton>
+
+            <TextBlock x:Name="NavGroupLookupLabel" Text="TRA CỨU LỊCH" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}" Margin="12,12,0,4"/>
+
+            <RadioButton x:Name="NavOverview" GroupName="MainNav" Style="{StaticResource NavRadioStyle}" Checked="NavOverview_Checked" ToolTip="Lịch Tổng quát xuyên khóa học">
+              <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Border Width="22" Height="22" VerticalAlignment="Center">
+                  <Path Style="{StaticResource NavVectorIconStyle}" Data="{StaticResource IconOverviewGeometry}"/>
+                </Border>
+                <TextBlock x:Name="NavOverviewText" Text="Lịch Tổng quát" Margin="9,0,0,0" VerticalAlignment="Center"/>
+              </StackPanel>
+            </RadioButton>
+
+            <RadioButton x:Name="NavTeachers" GroupName="MainNav" Style="{StaticResource NavRadioStyle}" Checked="NavTeachers_Checked" ToolTip="Lịch theo từng Giáo viên (Calendar &amp; Danh sách)">
+              <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Border Width="22" Height="22" VerticalAlignment="Center">
+                  <Path Style="{StaticResource NavVectorIconStyle}" Data="{StaticResource IconTeacherCalendarGeometry}"/>
+                </Border>
+                <TextBlock x:Name="NavTeachersText" Text="Lịch theo Giáo viên" Margin="9,0,0,0" VerticalAlignment="Center"/>
+              </StackPanel>
+            </RadioButton>
+
+            <RadioButton x:Name="NavVehicles" GroupName="MainNav" Style="{StaticResource NavRadioStyle}" Checked="NavVehicles_Checked" ToolTip="Lịch theo từng Xe tập (Calendar &amp; Danh sách)">
+              <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Border Width="22" Height="22" VerticalAlignment="Center">
+                  <Path Style="{StaticResource NavVectorIconStyle}" Data="{StaticResource IconVehicleCalendarGeometry}"/>
+                </Border>
+                <TextBlock x:Name="NavVehiclesText" Text="Lịch theo Xe tập" Margin="9,0,0,0" VerticalAlignment="Center"/>
+              </StackPanel>
+            </RadioButton>
+
+            <TextBlock x:Name="NavGroupSysLabel" Text="HỆ THỐNG" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}" Margin="12,12,0,4"/>
+
+            <RadioButton x:Name="NavSettings" GroupName="MainNav" Style="{StaticResource NavRadioStyle}" Checked="NavSettings_Checked" ToolTip="Kết nối SQL Server &amp; Cài đặt (v1.0.0)">
+              <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Border Width="22" Height="22" VerticalAlignment="Center">
+                  <Path Style="{StaticResource NavVectorIconStyle}" Data="{StaticResource IconSettingsGeometry}"/>
+                </Border>
+                <TextBlock x:Name="NavSettingsText" Text="Kết nối &amp; Cài đặt" Margin="9,0,0,0" VerticalAlignment="Center"/>
+              </StackPanel>
+            </RadioButton>
+          </StackPanel>
+        </ScrollViewer>
+      </DockPanel>
+    </Border>
+
+    <!-- Right Main Shell Area -->
+    <Grid Grid.Column="1">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto"/>
+        <RowDefinition Height="*"/>
+        <RowDefinition Height="Auto"/>
+      </Grid.RowDefinitions>
+
+      <!-- Top Header Bar with Global Course Selector &amp; Quick Theme Switch -->
+      <Border Grid.Row="0"
+              Background="{DynamicResource HeaderBackgroundBrush}"
+              BorderBrush="{DynamicResource BorderSubtleBrush}"
+              BorderThickness="0,0,0,1"
+              Padding="16,8">
+        <DockPanel>
+          <!-- Far Right Quick Controls -->
+          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
+            <Button x:Name="QuickSyncBtn" Content="🔄 Đồng bộ" ToolTip="Tải lại danh sách khóa học, môn học &amp; lịch toàn hệ thống" Click="QuickSync_Click"/>
+            <Button x:Name="ThemeToggleBtn" Content="🌙 Tông Tối" ToolTip="Chuyển đổi nhanh giao diện Sáng / Tối" Click="ThemeToggle_Click"/>
+          </StackPanel>
+
+          <!-- Global Course Picker Pill (with Right-Click Mini Menu) -->
+          <Border DockPanel.Dock="Right"
+                  Style="{StaticResource SubtlePanelStyle}"
+                  Padding="9,4"
+                  Margin="10,0,0,0"
+                  VerticalAlignment="Center">
+            <Border.ContextMenu>
+              <ContextMenu>
+                <MenuItem Header="👥 Quản lý khóa học (Gán Giáo viên &amp; Xe)" Click="CtxGoAssign_Click"/>
+                <MenuItem Header="🚗 Phân lịch Xe tập cho khóa này" Click="CtxGoBatch_Click"/>
+                <MenuItem Header="🧑‍🏫 Phân lịch Giáo viên cho khóa này" Click="CtxGoTeacherWork_Click"/>
+                <MenuItem Header="🎓 Nhập điểm Đào tạo cho khóa này" Click="CtxGoExamResults_Click"/>
+                <MenuItem Header="💳 Đối soát Học phí &amp; Xuất danh sách lớp" Click="CtxGoTuition_Click"/>
+                <MenuItem Header="📚 Xem chi tiết Tài nguyên &amp; Lịch khóa này" Click="CtxGoCourse_Click"/>
+                <Separator/>
+                <MenuItem Header="📋 Copy Mã khóa học đang chọn" Click="CtxCopySelectedCourse_Click"/>
+                <MenuItem Header="🔄 Tải lại danh sách khóa học" Click="QuickSync_Click"/>
+              </ContextMenu>
+            </Border.ContextMenu>
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+              <TextBlock Text="Khóa học:" FontWeight="SemiBold" VerticalAlignment="Center" Margin="2,0,6,0"/>
+              <TextBox x:Name="HeaderCourseSearchBox" Width="95" ToolTip="Lọc nhanh mã hoặc tên khóa (VD: BK337)" TextChanged="HeaderCourseSearchBox_TextChanged"/>
+              <ComboBox x:Name="HeaderCourseBox" Width="225" DisplayMemberPath="DisplayName" SelectionChanged="HeaderCourseBox_SelectionChanged"/>
+              <TextBlock x:Name="HeaderCourseMetaText" Text="—" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="8,0,4,0"/>
+            </StackPanel>
+          </Border>
+
+          <!-- Current Page Title -->
+          <StackPanel VerticalAlignment="Center">
+            <TextBlock x:Name="PageTitleText" Text="Kết nối &amp; Cài đặt" FontSize="17" FontWeight="Bold" TextTrimming="CharacterEllipsis"/>
+            <TextBlock x:Name="PageSubtitleText" Text="Thiết lập kết nối SQL Server, kiểm tra tương thích và tùy chỉnh giao diện" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis"/>
+          </StackPanel>
+        </DockPanel>
+      </Border>
+
+      <!-- Active Separate Page Host -->
+      <ContentControl Grid.Row="1" x:Name="PageHost" Margin="14,12,14,8"/>
+
+      <!-- Bottom Status Bar -->
+      <Border Grid.Row="2"
+              Background="{DynamicResource HeaderBackgroundBrush}"
+              BorderBrush="{DynamicResource BorderSubtleBrush}"
+              BorderThickness="0,1,0,0"
+              Padding="14,6">
+        <DockPanel>
+          <Border DockPanel.Dock="Right"
+                  x:Name="BatchBadgeBorder"
+                  CornerRadius="5"
+                  Padding="10,3"
+                  Background="{DynamicResource SurfaceAltBrush}"
+                  BorderBrush="{DynamicResource BorderSubtleBrush}"
+                  BorderThickness="1"
+                  Cursor="Hand"
+                  MouseLeftButtonUp="BatchBadge_Click"
+                  ToolTip="Nhấp để mở trang Bảng nháp đang làm dở">
+            <TextBlock x:Name="BatchBadgeText" Text="Bảng nháp: 0 dòng" FontSize="12" FontWeight="SemiBold"/>
+          </Border>
+          <TextBlock x:Name="FooterStatusText" Text="Sẵn sàng." FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+        </DockPanel>
+      </Border>
+    </Grid>
+  </Grid>
+</Window>

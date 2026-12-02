@@ -50,6 +50,7 @@ public sealed class StudentExamWorkspaceViewModel : INotifyPropertyChanged
 
     public ObservableCollection<StudentExamPreviewRow> PreviewRows { get; } = [];
     public ObservableCollection<UnmatchedExcelStudentRow> UnmatchedExcelRows { get; } = [];
+    public IReadOnlyList<CourseStudentRecord> LoadedCourseStudents => _courseStudents;
 
     public string? ScoreFilePath => _scoreFilePath;
     public string? DatFilePath => _datFilePath;

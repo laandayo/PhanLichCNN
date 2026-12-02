@@ -40,10 +40,16 @@ public partial class SheetPickerWindow : Window
 
     public IReadOnlyList<string> SelectedSheetNames { get; private set; } = [];
 
-    public SheetPickerWindow(string filePath, IReadOnlyList<ExcelSheetInspection> sheets, IReadOnlyCollection<string>? previouslySelected = null)
+    public SheetPickerWindow(
+        string filePath,
+        IReadOnlyList<ExcelSheetInspection> sheets,
+        IReadOnlyCollection<string>? previouslySelected = null,
+        string? subtitleOverride = null)
     {
         InitializeComponent();
         DialogTitleText.Text = $"Chọn Sheet trong file: {Path.GetFileName(filePath)} ({sheets.Count} sheet)";
+        if (!string.IsNullOrWhiteSpace(subtitleOverride))
+            DialogSubText.Text = subtitleOverride;
 
         var prevSet = previouslySelected is { Count: > 0 }
             ? new HashSet<string>(previouslySelected, StringComparer.OrdinalIgnoreCase)

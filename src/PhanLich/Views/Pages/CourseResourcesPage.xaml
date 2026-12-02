@@ -124,7 +124,7 @@
                 <DataGridTextColumn Header="Ngày KT" Binding="{Binding NgayKT, StringFormat={}{0:dd/MM/yyyy HH:mm}}" Width="136"/>
                 <DataGridTextColumn Header="Địa điểm" Binding="{Binding DiaDiem}" Width="*"/>
                 <DataGridTextColumn Header="Ghi chú" Binding="{Binding GhiChu}" Width="*"/>
-                <DataGridCheckBoxColumn Header="Active" Binding="{Binding TrangThai, Mode=OneWay}" Width="58"/>
+                <DataGridCheckBoxColumn Header="Active" Binding="{Binding TrangThai, Mode=OneWay}" ElementStyle="{StaticResource GridReadOnlyCheckBoxStyle}" Width="58"/>
               </DataGrid.Columns>
             </DataGrid>
           </DockPanel>
@@ -154,7 +154,7 @@
                 <DataGridTextColumn Header="Ngày KT" Binding="{Binding NgayKT, StringFormat={}{0:dd/MM/yyyy HH:mm}}" Width="136"/>
                 <DataGridTextColumn Header="Mã môn dạy" Binding="{Binding TenMonHoc}" Width="160"/>
                 <DataGridTextColumn Header="Ghi chú" Binding="{Binding GhiChu}" Width="*"/>
-                <DataGridCheckBoxColumn Header="Active" Binding="{Binding TrangThai, Mode=OneWay}" Width="58"/>
+                <DataGridCheckBoxColumn Header="Active" Binding="{Binding TrangThai, Mode=OneWay}" ElementStyle="{StaticResource GridReadOnlyCheckBoxStyle}" Width="58"/>
               </DataGrid.Columns>
             </DataGrid>
           </DockPanel>

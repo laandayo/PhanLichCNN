@@ -296,7 +296,33 @@
     <Setter Property="BorderBrush" Value="{DynamicResource DangerBrush}"/>
   </Style>
 
-  <!-- Left Sidebar Navigation RadioButton (Expanded &amp; Collapsed Rail) -->
+  <!-- Crisp Vector Icon Geometries for Left Navigation Rail (24x24 viewBox) -->
+  <StreamGeometry x:Key="IconCourseManageGeometry">M 16 21 V 19 A 4 4 0 0 0 12 15 H 6 A 4 4 0 0 0 2 19 V 21 M 9 11 A 4 4 0 1 0 9 3 A 4 4 0 0 0 9 11 Z M 22 21 V 19 A 4 4 0 0 0 19 15.13 M 16 3.13 A 4 4 0 0 1 16 10.88</StreamGeometry>
+  <StreamGeometry x:Key="IconVehicleScheduleGeometry">M 5 17 H 19 L 17.5 11 H 6.5 Z M 3 17 H 21 V 19 H 19 V 21 H 17 V 19 H 7 V 21 H 5 V 19 H 3 Z M 8 4 H 16 M 12 2 V 6</StreamGeometry>
+  <StreamGeometry x:Key="IconTeacherWorkGeometry">M 4 4 H 20 V 15 H 4 Z M 8 20 L 12 15 L 16 20 M 8 9 H 16 M 8 12 H 13</StreamGeometry>
+  <StreamGeometry x:Key="IconCourseDetailGeometry">M 4 19.5 A 2.5 2.5 0 0 1 6.5 17 H 20 M 6.5 2 H 20 V 22 H 6.5 A 2.5 2.5 0 0 1 4 19.5 V 4.5 A 2.5 2.5 0 0 1 6.5 2 Z M 9 7 H 16 M 9 11 H 14</StreamGeometry>
+  <StreamGeometry x:Key="IconExamResultsGeometry">M 2 10 L 12 5 L 22 10 L 12 15 Z M 6 12 V 17 C 6 18.7 8.7 20 12 20 C 15.3 20 18 18.7 18 17 V 12 M 22 10 V 16</StreamGeometry>
+  <StreamGeometry x:Key="IconTuitionGeometry">M 2 6 A 2 2 0 0 1 4 4 H 20 A 2 2 0 0 1 22 6 V 18 A 2 2 0 0 1 20 20 H 4 A 2 2 0 0 1 2 18 Z M 2 10 H 22 M 6 15 H 10 M 14.5 15.2 L 16.2 16.8 L 19 13.8</StreamGeometry>
+  <StreamGeometry x:Key="IconOverviewGeometry">M 3 3 V 21 H 21 M 7 16 V 11 M 12 16 V 7 M 17 16 V 13</StreamGeometry>
+  <StreamGeometry x:Key="IconTeacherCalendarGeometry">M 8 2 V 5 M 16 2 V 5 M 3 9 H 21 M 5 4 H 19 A 2 2 0 0 1 21 6 V 20 A 2 2 0 0 1 19 22 H 5 A 2 2 0 0 1 3 20 V 6 A 2 2 0 0 1 5 4 Z M 12 15 A 2 2 0 1 0 12 11 A 2 2 0 0 0 12 15 Z M 8.5 19 A 3.5 3.5 0 0 1 15.5 19</StreamGeometry>
+  <StreamGeometry x:Key="IconVehicleCalendarGeometry">M 5 11 L 7 6 H 17 L 19 11 M 3 11 H 21 V 18 H 19 V 20 H 17 V 18 H 7 V 20 H 5 V 18 H 3 Z M 6.5 14.5 A 1 1 0 1 0 6.5 14.51 M 17.5 14.5 A 1 1 0 1 0 17.5 14.51</StreamGeometry>
+  <StreamGeometry x:Key="IconSettingsGeometry">M 4 6 H 20 M 4 12 H 20 M 4 18 H 20 M 8 4 V 8 M 16 10 V 14 M 10 16 V 20</StreamGeometry>
+
+  <Style x:Key="NavVectorIconStyle" TargetType="Path">
+    <Setter Property="Width" Value="18"/>
+    <Setter Property="Height" Value="18"/>
+    <Setter Property="Stretch" Value="Uniform"/>
+    <Setter Property="Stroke" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"/>
+    <Setter Property="StrokeThickness" Value="1.85"/>
+    <Setter Property="StrokeStartLineCap" Value="Round"/>
+    <Setter Property="StrokeEndLineCap" Value="Round"/>
+    <Setter Property="StrokeLineJoin" Value="Round"/>
+    <Setter Property="SnapsToDevicePixels" Value="True"/>
+    <Setter Property="VerticalAlignment" Value="Center"/>
+    <Setter Property="HorizontalAlignment" Value="Center"/>
+  </Style>
+
+  <!-- Left Sidebar Navigation RadioButton (Expanded Mode) -->
   <Style x:Key="NavRadioStyle" TargetType="RadioButton">
     <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
     <Setter Property="Background" Value="Transparent"/>
@@ -329,6 +355,40 @@
               <Setter TargetName="ActiveBar" Property="Background" Value="{DynamicResource AccentBrush}"/>
               <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
               <Setter Property="FontWeight" Value="SemiBold"/>
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <!-- Left Sidebar Navigation RadioButton (Compact / Collapsed Mode — Centered Icon, Zero Clipping) -->
+  <Style x:Key="NavRadioCompactStyle" TargetType="RadioButton" BasedOn="{StaticResource NavRadioStyle}">
+    <Setter Property="Padding" Value="0,9"/>
+    <Setter Property="Margin" Value="2,2"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="RadioButton">
+          <Border x:Name="RootBd" Background="{TemplateBinding Background}" CornerRadius="8" Padding="{TemplateBinding Padding}" MinHeight="38">
+            <Grid>
+              <Border x:Name="ActiveBar"
+                      Width="3.5"
+                      CornerRadius="2"
+                      Margin="2,3,0,3"
+                      HorizontalAlignment="Left"
+                      Background="Transparent"/>
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Grid>
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+              <Setter TargetName="RootBd" Property="Background" Value="{DynamicResource SurfaceHoverBrush}"/>
+              <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+            </Trigger>
+            <Trigger Property="IsChecked" Value="True">
+              <Setter TargetName="RootBd" Property="Background" Value="{DynamicResource AccentSubtleBrush}"/>
+              <Setter TargetName="ActiveBar" Property="Background" Value="{DynamicResource AccentBrush}"/>
+              <Setter Property="Foreground" Value="{DynamicResource AccentHoverBrush}"/>
             </Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
@@ -442,11 +502,100 @@
     </Setter>
   </Style>
 
-  <!-- Modern CheckBox -->
+  <!-- Modern Theme-Aware CheckBox (Light &amp; Dark Palette) -->
   <Style TargetType="CheckBox">
     <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+    <Setter Property="Background" Value="{DynamicResource InputBackgroundBrush}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderStrongBrush}"/>
+    <Setter Property="BorderThickness" Value="1.5"/>
     <Setter Property="VerticalContentAlignment" Value="Center"/>
     <Setter Property="Cursor" Value="Hand"/>
+    <Setter Property="SnapsToDevicePixels" Value="True"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="CheckBox">
+          <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Background="Transparent">
+            <Border x:Name="CheckBoxBorder"
+                    Width="18"
+                    Height="18"
+                    CornerRadius="4.5"
+                    Background="{TemplateBinding Background}"
+                    BorderBrush="{TemplateBinding BorderBrush}"
+                    BorderThickness="{TemplateBinding BorderThickness}"
+                    VerticalAlignment="Center"
+                    SnapsToDevicePixels="True">
+              <Grid>
+                <Path x:Name="CheckMark"
+                      Data="M 3.2 8.8 L 6.8 12.4 L 13.8 4.8"
+                      Stroke="{DynamicResource AccentForegroundBrush}"
+                      StrokeThickness="2.1"
+                      StrokeStartLineCap="Round"
+                      StrokeEndLineCap="Round"
+                      StrokeLineJoin="Round"
+                      Visibility="Collapsed"/>
+                <Border x:Name="IndeterminateMark"
+                        Width="9"
+                        Height="2.2"
+                        CornerRadius="1"
+                        Background="{DynamicResource AccentForegroundBrush}"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        Visibility="Collapsed"/>
+              </Grid>
+            </Border>
+            <ContentPresenter x:Name="ContentSite"
+                              Margin="7,0,0,0"
+                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                              HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                              RecognizesAccessKey="True"/>
+          </StackPanel>
+          <ControlTemplate.Triggers>
+            <Trigger Property="HasContent" Value="False">
+              <Setter TargetName="ContentSite" Property="Visibility" Value="Collapsed"/>
+              <Setter TargetName="ContentSite" Property="Margin" Value="0"/>
+            </Trigger>
+            <Trigger Property="IsMouseOver" Value="True">
+              <Setter TargetName="CheckBoxBorder" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+              <Setter TargetName="CheckBoxBorder" Property="Background" Value="{DynamicResource SurfaceHoverBrush}"/>
+            </Trigger>
+            <Trigger Property="IsChecked" Value="True">
+              <Setter TargetName="CheckBoxBorder" Property="Background" Value="{DynamicResource AccentBrush}"/>
+              <Setter TargetName="CheckBoxBorder" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+              <Setter TargetName="CheckMark" Property="Visibility" Value="Visible"/>
+            </Trigger>
+            <MultiTrigger>
+              <MultiTrigger.Conditions>
+                <Condition Property="IsChecked" Value="True"/>
+                <Condition Property="IsMouseOver" Value="True"/>
+              </MultiTrigger.Conditions>
+              <Setter TargetName="CheckBoxBorder" Property="Background" Value="{DynamicResource AccentHoverBrush}"/>
+              <Setter TargetName="CheckBoxBorder" Property="BorderBrush" Value="{DynamicResource AccentHoverBrush}"/>
+            </MultiTrigger>
+            <Trigger Property="IsChecked" Value="{x:Null}">
+              <Setter TargetName="CheckBoxBorder" Property="Background" Value="{DynamicResource AccentBrush}"/>
+              <Setter TargetName="CheckBoxBorder" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+              <Setter TargetName="IndeterminateMark" Property="Visibility" Value="Visible"/>
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+              <Setter Property="Opacity" Value="0.45"/>
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <!-- Centered CheckBox Styles for DataGrid Cells -->
+  <Style x:Key="GridCheckBoxStyle" TargetType="CheckBox" BasedOn="{StaticResource {x:Type CheckBox}}">
+    <Setter Property="HorizontalAlignment" Value="Center"/>
+    <Setter Property="VerticalAlignment" Value="Center"/>
+    <Setter Property="Margin" Value="0"/>
+  </Style>
+
+  <Style x:Key="GridReadOnlyCheckBoxStyle" TargetType="CheckBox" BasedOn="{StaticResource GridCheckBoxStyle}">
+    <Setter Property="IsHitTestVisible" Value="False"/>
+    <Setter Property="Focusable" Value="False"/>
+    <Setter Property="Cursor" Value="Arrow"/>
   </Style>
 
   <!-- Modern ComboBoxItem -->

@@ -17,6 +17,7 @@ public partial class MainWindow : Window
     private readonly BatchSchedulePage _batchPage;
     private readonly TeacherWorkBatchPage _teacherWorkPage;
     private readonly StudentExamResultsPage _examResultsPage;
+    private readonly TuitionReconciliationPage _tuitionPage;
     private readonly CourseResourcesPage _coursePage;
     private readonly OverviewPage _overviewPage;
     private readonly TeacherSchedulePage _teachersPage;
@@ -32,6 +33,7 @@ public partial class MainWindow : Window
         _batchPage = new BatchSchedulePage(_shell);
         _teacherWorkPage = new TeacherWorkBatchPage(_shell);
         _examResultsPage = new StudentExamResultsPage(_shell);
+        _tuitionPage = new TuitionReconciliationPage(_shell);
         _coursePage = new CourseResourcesPage(_shell);
         _overviewPage = new OverviewPage(_shell);
         _teachersPage = new TeacherSchedulePage(_shell);
@@ -58,8 +60,8 @@ public partial class MainWindow : Window
 
     private void ApplySidebarState(bool collapsed)
     {
-        SidebarColumn.Width = new GridLength(collapsed ? 64 : 232);
-        SidebarDock.Margin = collapsed ? new Thickness(5, 12, 5, 10) : new Thickness(8, 12, 8, 10);
+        SidebarColumn.Width = new GridLength(collapsed ? 68 : 236);
+        SidebarDock.Margin = collapsed ? new Thickness(6, 12, 6, 10) : new Thickness(8, 12, 8, 10);
         SidebarToggleBtn.Content = collapsed ? "☰" : "◀";
         SidebarToggleBtn.HorizontalAlignment = collapsed ? HorizontalAlignment.Center : HorizontalAlignment.Right;
 
@@ -74,11 +76,23 @@ public partial class MainWindow : Window
         NavBatchText.Visibility = vis;
         NavTeacherWorkText.Visibility = vis;
         NavExamResultsText.Visibility = vis;
+        NavTuitionText.Visibility = vis;
         NavCourseText.Visibility = vis;
         NavOverviewText.Visibility = vis;
         NavTeachersText.Visibility = vis;
         NavVehiclesText.Visibility = vis;
         NavSettingsText.Visibility = vis;
+
+        var navStyleKey = collapsed ? "NavRadioCompactStyle" : "NavRadioStyle";
+        foreach (var radio in new[]
+        {
+            NavAssign, NavBatch, NavTeacherWork, NavCourse,
+            NavExamResults, NavTuition,
+            NavOverview, NavTeachers, NavVehicles, NavSettings
+        })
+        {
+            radio.SetResourceReference(StyleProperty, navStyleKey);
+        }
 
         SidebarConnTitle.Visibility = vis;
         SidebarConnDetail.Visibility = vis;
@@ -114,6 +128,12 @@ public partial class MainWindow : Window
                 PageTitleText.Text = "Nhập điểm Đào tạo";
                 PageSubtitleText.Text = "Bóc tách tự động từ 2 file Excel gốc (Điểm 5 môn & DAT Giờ/Km), đối soát nháp và lưu vào SQL Server";
                 break;
+            case AppPageId.TuitionReconciliation:
+                NavTuition.IsChecked = true;
+                PageHost.Content = _tuitionPage;
+                PageTitleText.Text = "Đối soát Học phí";
+                PageSubtitleText.Text = "So sánh học viên khóa học với File Đã nộp tiền (Họ tên, CCCD/CMND, Năm sinh) & xuất danh sách Lớp chuẩn";
+                break;
             case AppPageId.CourseResources:
                 NavCourse.IsChecked = true;
                 PageHost.Content = _coursePage;
@@ -142,7 +162,7 @@ public partial class MainWindow : Window
                 NavSettings.IsChecked = true;
                 PageHost.Content = _settingsPage;
                 PageTitleText.Text = "Kết nối & Cài đặt";
-                PageSubtitleText.Text = "Quản lý kết nối SQL Server, tùy chỉnh giao diện và thông tin phiên bản v1.0.0";
+                PageSubtitleText.Text = "Quản lý kết nối SQL Server, tùy chỉnh giao diện và thông tin phiên bản v1.3.0";
                 break;
         }
     }
@@ -267,6 +287,7 @@ public partial class MainWindow : Window
     private void NavBatch_Checked(object sender, RoutedEventArgs e) { if (IsLoaded && PageHost.Content != _batchPage) NavigateToPage(AppPageId.BatchSchedule); }
     private void NavTeacherWork_Checked(object sender, RoutedEventArgs e) { if (IsLoaded && PageHost.Content != _teacherWorkPage) NavigateToPage(AppPageId.TeacherWorkBatch); }
     private void NavExamResults_Checked(object sender, RoutedEventArgs e) { if (IsLoaded && PageHost.Content != _examResultsPage) NavigateToPage(AppPageId.StudentExamResults); }
+    private void NavTuition_Checked(object sender, RoutedEventArgs e) { if (IsLoaded && PageHost.Content != _tuitionPage) NavigateToPage(AppPageId.TuitionReconciliation); }
     private void NavCourse_Checked(object sender, RoutedEventArgs e) { if (IsLoaded && PageHost.Content != _coursePage) NavigateToPage(AppPageId.CourseResources); }
     private void NavOverview_Checked(object sender, RoutedEventArgs e) { if (IsLoaded && PageHost.Content != _overviewPage) NavigateToPage(AppPageId.Overview); }
     private void NavTeachers_Checked(object sender, RoutedEventArgs e) { if (IsLoaded && PageHost.Content != _teachersPage) NavigateToPage(AppPageId.Teachers); }
@@ -288,6 +309,7 @@ public partial class MainWindow : Window
     private void CtxGoBatch_Click(object sender, RoutedEventArgs e) => NavigateToPage(AppPageId.BatchSchedule);
     private void CtxGoTeacherWork_Click(object sender, RoutedEventArgs e) => NavigateToPage(AppPageId.TeacherWorkBatch);
     private void CtxGoExamResults_Click(object sender, RoutedEventArgs e) => NavigateToPage(AppPageId.StudentExamResults);
+    private void CtxGoTuition_Click(object sender, RoutedEventArgs e) => NavigateToPage(AppPageId.TuitionReconciliation);
     private void CtxGoCourse_Click(object sender, RoutedEventArgs e) => NavigateToPage(AppPageId.CourseResources);
     private void CtxCopySelectedCourse_Click(object sender, RoutedEventArgs e) => DataGridContextHelper.CopyToClipboard(_shell.SelectedCourse?.MaKH);
 

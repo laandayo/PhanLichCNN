@@ -202,7 +202,14 @@
             </ContextMenu>
           </DataGrid.ContextMenu>
           <DataGrid.Columns>
-            <DataGridCheckBoxColumn Header="Ghi" Binding="{Binding IsSelectedToWrite, UpdateSourceTrigger=PropertyChanged}" Width="44"/>
+            <DataGridTemplateColumn Header="Ghi" Width="48">
+              <DataGridTemplateColumn.CellTemplate>
+                <DataTemplate>
+                  <CheckBox Style="{StaticResource GridCheckBoxStyle}"
+                            IsChecked="{Binding IsSelectedToWrite, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+                </DataTemplate>
+              </DataGridTemplateColumn.CellTemplate>
+            </DataGridTemplateColumn>
             <DataGridTextColumn Header="STT" Binding="{Binding Stt}" IsReadOnly="True" Width="44"/>
             <DataGridTextColumn Header="Mã học viên" Binding="{Binding MaDK}" IsReadOnly="True" Width="138"/>
             <DataGridTextColumn Header="Họ và tên" Binding="{Binding HoVaTen}" IsReadOnly="True" Width="152"/>
