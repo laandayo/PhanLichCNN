@@ -1,0 +1,130 @@
+name: Build & Auto-Release Windows EXE
+
+on:
+  push:
+    branches: [ main, master ]
+    tags: [ 'v*' ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+    inputs:
+      force_recreate_release:
+        description: 'Ghi đè lại bản Release hiện tại trên GitHub nếu đã tồn tại'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    name: Build, Test & Package (Windows x64)
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Ensure Inno Setup 6 is available
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            Write-Host "Installing Inno Setup via Chocolatey..."
+            choco install innosetup -y --no-progress
+          }
+
+      - name: Read centralized metadata from app-metadata.props
+        id: meta
+        shell: pwsh
+        run: |
+          [xml]$xml = Get-Content "app-metadata.props" -Encoding UTF8
+          $pg = $xml.Project.PropertyGroup
+          $version = ([string]$pg.AppVersion).Trim()
+          $appName = ([string]$pg.AppName).Trim()
+          $tag = "v$version"
+          Write-Host "Detected App: $appName ($tag)"
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "app_name=$appName" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Run Unit Tests & Build Release Packages (EXE + ZIP + Setup)
+        shell: pwsh
+        run: |
+          ./build-release.ps1
+
+      - name: Stage clean Release Assets
+        id: assets
+        shell: pwsh
+        run: |
+          $ver = "${{ steps.meta.outputs.version }}"
+          $releaseStage = Join-Path $PWD "release-assets"
+          New-Item -ItemType Directory -Path $releaseStage -Force | Out-Null
+
+          # 1. Single-file Portable EXE (used directly by in-app GitHub Auto-Updater)
+          Copy-Item "dist/PhanLich-v$ver-Portable/PhanLich.exe" -Destination (Join-Path $releaseStage "PhanLich.exe") -Force
+
+          # 2. Portable ZIP
+          if (Test-Path "dist/PhanLich-v$ver-Portable.zip") {
+            Copy-Item "dist/PhanLich-v$ver-Portable.zip" -Destination $releaseStage -Force
+          }
+
+          # 3. Inno Setup Windows Installer EXE
+          if (Test-Path "dist/PhanLich-Setup-v$ver.exe") {
+            Copy-Item "dist/PhanLich-Setup-v$ver.exe" -Destination $releaseStage -Force
+          }
+
+          # 4. 1-Click Installer ZIP
+          if (Test-Path "dist/PhanLich-v$ver-Installer.zip") {
+            Copy-Item "dist/PhanLich-v$ver-Installer.zip" -Destination $releaseStage -Force
+          }
+
+          Get-ChildItem $releaseStage | Format-Table Name, Length -AutoSize
+
+      - name: Upload Build Artifacts (for every commit / PR)
+        uses: actions/upload-artifact@v4
+        with:
+          name: PhanLich-v${{ steps.meta.outputs.version }}-Windows-x64
+          path: release-assets/*
+          if-no-files-found: error
+
+      - name: Publish GitHub Release automatically when AppVersion is new
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: pwsh
+        run: |
+          $tag = "${{ steps.meta.outputs.tag }}"
+          $ver = "${{ steps.meta.outputs.version }}"
+          $appName = "${{ steps.meta.outputs.app_name }}"
+          $forceRecreate = "${{ inputs.force_recreate_release }}" -eq "true"
+
+          $exists = $false
+          gh release view $tag > $null 2>&1
+          if ($LASTEXITCODE -eq 0) {
+            $exists = $true
+          }
+
+          if ($exists -and -not $forceRecreate) {
+            Write-Host "Release $tag da ton tai tren GitHub. Bo qua buoc tao Release moi (hay tang <AppVersion> trong app-metadata.props khi muon phat hanh ban moi)." -ForegroundColor Yellow
+            exit 0
+          }
+
+          if ($exists -and $forceRecreate) {
+            Write-Host "Xoa va tao lai Release $tag theo yeu cau workflow_dispatch..." -ForegroundColor Cyan
+            gh release delete $tag --yes --cleanup-tag
+          }
+
+          Write-Host "Dang tao GitHub Release $tag va tai len cac file EXE / Setup..." -ForegroundColor Green
+          $files = Get-ChildItem "release-assets/*" | ForEach-Object { $_.FullName }
+          gh release create $tag @files `
+            --title "$appName $tag" `
+            --generate-notes

@@ -1,9 +1,55 @@
-# Ignore specific files
+# =========================================================================
+# 1. Thư mục biên dịch .NET / C# / WPF tạm (TUYỆT ĐỐI KHÔNG PUSH)
+# =========================================================================
+[Bb]in/
+[Oo]bj/
+[Oo]ut/
+*_wpftmp.csproj
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+project.lock.json
+project.assets.json
+*.nuget.props
+*.nuget.targets
+*.Cache
+
+# =========================================================================
+# 2. Thư mục xuất bản Release / Installer & Kết quả Unit Test
+# =========================================================================
+[Dd]ist/
+[Pp]ublish/
+release-assets/
+[Tt]est[Rr]esults/
+*.nupkg
+*.snupkg
+
+# =========================================================================
+# 3. Cấu hình máy trạm cá nhân, Môi trường & Logs
+# =========================================================================
+settings.json
 .env
-
-# Ignore all files with a specific extension
+.env.*
 *.log
+[Ll]ogs/
 
-# Ignore entire folders
-# node_modules/
-# dist/
+# =========================================================================
+# 4. File Backup SQL Server (tránh vô tình đẩy dữ liệu thật lên GitHub)
+# =========================================================================
+*.bak
+*.mdf
+*.ldf
+*.ndf
+
+# =========================================================================
+# 5. Bộ nhớ đệm IDE & Hệ điều hành (Linux Mint / Windows / macOS)
+# =========================================================================
+.vs/
+.idea/
+.vscode/*
+!.vscode/extensions.json
+Thumbs.db
+Desktop.ini
+.DS_Store
+*~

@@ -8,6 +8,8 @@ Tài liệu này đúc kết toàn bộ **kiến trúc khung sườn, quy tắc 
 
 ```text
 <ProjectRoot>/
+├── .github/workflows/release.yml    # GitHub Actions (windows-latest): tự Build, Test & đăng GitHub Release
+├── .gitignore                       # Chặn bin/, obj/, dist/, settings.json, *.bak, .vs/ lên GitHub
 ├── app-metadata.props               # [DUY NHẤT] Nơi lưu Tên phần mềm, Version, Tagline, Tác giả, GitHub Repo
 ├── build-release.ps1                # Script tự đọc app-metadata.props để xuất Single-File EXE + ZIP + Installer
 ├── natie.gif                        # Ảnh động Intro khởi động (chạy đúng 1 loop đầu rồi tắt)
@@ -139,9 +141,10 @@ Không bao giờ để WPF rơi về giao diện Aero/Win32 mặc định của 
 
 ## 6. Luật 5 — Tự Động Kiểm Tra & Cập Nhật Từ GitHub Releases
 
-1. **Quy ước phát hành trên GitHub**:
-   - Đẩy mã nguồn lên GitHub repo (`https://github.com/<GitHubOwner>/<GitHubRepo>`).
-   - Mỗi lần ra bản mới: sửa `<AppVersion>` trong `app-metadata.props` → chạy `.\build-release.ps1` → tạo Release trên GitHub với Tag `v<AppVersion>` (ví dụ `v1.4.0`) và đính kèm file `.exe` (Portable hoặc Setup) hoặc `.zip` từ thư mục `dist/`.
+1. **Quy ước phát hành tự động từ Linux / Windows qua GitHub Actions (`.github/workflows/release.yml`)**:
+   - Sử dụng runner `windows-latest` kèm quyền `permissions: contents: write` (có sẵn `.NET 8 Windows Desktop SDK` và `Inno Setup 6`).
+   - Mỗi lần muốn phát hành bản mới ngay từ máy Linux: **chỉ cần tăng `<AppVersion>` trong `app-metadata.props`** rồi `git commit && git push`.
+   - Workflow tự đọc `<AppVersion>`, chạy `.\build-release.ps1` (chạy unit test + xuất `App.exe` Portable, `.zip` và bộ cài `Setup.exe`), kiểm tra nếu tag `v<AppVersion>` chưa có trên GitHub Releases thì tự chạy `gh release create` đính kèm toàn bộ gói cài đặt.
 2. **Luồng hoạt động của `GitHubUpdateService` trong mục Cài đặt**:
    - Gọi `GET https://api.github.com/repos/{Owner}/{Repo}/releases/latest` (kèm header `User-Agent` và fallback sang `/releases?per_page=5` nếu chưa đánh dấu latest). Nếu repo chưa có Release nào (`HTTP 404`), báo rõ trạng thái thân thiện thay vì văng lỗi.
    - So sánh `tag_name` với `AppMetadata.Version` theo chuẩn Semantic Version.
@@ -153,7 +156,65 @@ Không bao giờ để WPF rơi về giao diện Aero/Win32 mặc định của 
 
 ---
 
-## 7. Prompt Mẫu Khởi Tạo Nhanh Cho Dự Án Mới
+## 7. Luật 6 — Chuẩn File `.gitignore` Cho Dự Án .NET WPF + SQL
+
+Mỗi khi chạy `dotnet restore` / `dotnet build` / `build-release.ps1`, trình biên dịch sẽ sinh ra hàng loạt file tạm trong `obj/`, `bin/`, `*_wpftmp.csproj` và `dist/`. Tuyệt đối **không đẩy** các file sinh tự động này, file `settings.json` cá nhân (chứa địa chỉ SQL Server nội bộ) hay file backup CSDL (`*.bak`, `*.mdf`) lên GitHub.
+
+Sử dụng mẫu `.gitignore` chuẩn sau ngay từ commit đầu tiên:
+
+```gitignore
+# 1. Thư mục biên dịch .NET / C# / WPF tạm
+[Bb]in/
+[Oo]bj/
+[Oo]ut/
+*_wpftmp.csproj
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+project.lock.json
+project.assets.json
+*.nuget.props
+*.nuget.targets
+*.Cache
+
+# 2. Thư mục đóng gói Release / Installer & Kết quả Test
+[Dd]ist/
+[Pp]ublish/
+release-assets/
+[Tt]est[Rr]esults/
+*.nupkg
+*.snupkg
+
+# 3. Cấu hình cá nhân trên từng máy, Môi trường & Logs
+settings.json
+.env
+.env.*
+*.log
+[Ll]ogs/
+
+# 4. File Backup CSDL SQL Server (tránh đẩy nhầm dữ liệu thật lên repo)
+*.bak
+*.mdf
+*.ldf
+*.ndf
+
+# 5. Bộ nhớ đệm IDE & Hệ điều hành (Linux / Windows / macOS)
+.vs/
+.idea/
+.vscode/*
+!.vscode/extensions.json
+Thumbs.db
+Desktop.ini
+.DS_Store
+*~
+```
+
+> **Lưu ý:** Không được thêm `*.ico` hay `*.gif` vào `.gitignore` để đảm bảo `assets/icon.ico` và `natie.gif` luôn được đẩy lên Git cho GitHub Actions đóng gói vào `.exe`.
+
+---
+
+## 8. Prompt Mẫu Khởi Tạo Nhanh Cho Dự Án Mới
 
 Khi mở một workspace mới hoàn toàn, chép kèm `PROJECT_TEMPLATE_BLUEPRINT.md`, `natie.gif`, `assets/icon.ico` vào thư mục dự án và gửi prompt sau:
 
