@@ -147,10 +147,10 @@ public sealed class GplxStudentAdmissionRepository : IStudentAdmissionRepository
 
         foreach (var row in selectedRows)
         {
-            if (!row.CanImport || row.MatchedDvhc is null || row.NgaySinh is null || row.NgayCap is null)
+            if (string.IsNullOrWhiteSpace(row.HoVaTen) || string.IsNullOrWhiteSpace(row.SoHoSo))
             {
                 throw new InvalidOperationException(
-                    $"Hồ sơ dòng #{row.Stt} ({row.HoVaTen}) chưa hợp lệ hoặc chưa khớp Đơn vị hành chính.");
+                    $"Hồ sơ dòng #{row.Stt} đang trống Họ và tên hoặc Số hồ sơ.");
             }
         }
 
@@ -186,12 +186,15 @@ public sealed class GplxStudentAdmissionRepository : IStudentAdmissionRepository
                     ? VietnameseCccdHelper.NormalizeUpperFullName(row.HoVaTen)
                     : row.HoVaTen.Trim();
 
-                var ngaySinhSql = row.NgaySinh!.Value.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
-                var ngayCapSql = row.NgayCap!.Value.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
-                var dvhcCode = row.MatchedDvhc!.MaDvhc;
+                var ngaySinhSql = row.NgaySinh is DateTime dob
+                    ? dob.ToString("yyyyMMdd", CultureInfo.InvariantCulture)
+                    : string.Empty;
+                var ngayCapSql = (row.NgayCap ?? DateTime.Today).ToString("yyyyMMdd", CultureInfo.InvariantCulture);
+                var dvhcCode = row.MatchedDvhc?.MaDvhc ?? string.Empty;
                 var noiCapCode = !string.IsNullOrWhiteSpace(row.NoiCapCode)
                     ? row.NoiCapCode.Trim()
-                    : row.MatchedDvhc.MaDVQL;
+                    : (row.MatchedDvhc?.MaDVQL ?? "44");
+                var gioiTinhCode = !string.IsNullOrWhiteSpace(row.GioiTinhSqlCode) ? row.GioiTinhSqlCode : "M";
 
                 await using var cmd = new SqlCommand("dbo.usp_QuangLA_PM4_ThuNhanHS_ThemMoiCapNhat", connection, transaction)
                 {
@@ -211,7 +214,7 @@ public sealed class GplxStudentAdmissionRepository : IStudentAdmissionRepository
                     ["@p_HoVaTen"] = fullName,
                     ["@p_HoVaTenIn"] = fullName,
                     ["@p_NgaySinh"] = ngaySinhSql,
-                    ["@p_GioiTinh"] = row.GioiTinhSqlCode,
+                    ["@p_GioiTinh"] = gioiTinhCode,
                     ["@p_MaQuocTich"] = string.IsNullOrWhiteSpace(options.MaQuocTich) ? "VNM" : options.MaQuocTich,
                     ["@p_SoCMT"] = row.SoCCCD,
                     ["@p_NgayCap"] = ngayCapSql,

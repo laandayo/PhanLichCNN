@@ -130,12 +130,11 @@ public partial class StudentAdmissionPage : UserControl
             ReseqSoHoSoBtn.IsEnabled = isIdle && Vm.PreviewRows.Count > 0;
 
             var sum = Vm.Summary;
+            var exAudit = Vm.ExistingAuditSummary;
             TabPreviewRadio.Content = $"📋 Xem trước Hồ sơ nháp ({sum.TotalRows})";
-            TabExistingRadio.Content = $"👥 Đã có trong Khóa ({Vm.ExistingCourseStudents.Count})";
-
-            SummaryCountersText.Text =
-                $"Tổng file: {sum.TotalRows} · Hợp lệ: {sum.ValidCount + sum.NoteCount} · Lỗi: {sum.ErrorCount} · Chọn nhập: {sum.SelectedCount}";
-            StatusBannerText.Text = Vm.StatusMessage;
+            TabExistingRadio.Content = exAudit.AnyIssueCount > 0
+                ? $"👥 Đã có trong Khóa ({exAudit.TotalStudents} · ⚠ {exAudit.AnyIssueCount})"
+                : $"👥 Đã có trong Khóa ({exAudit.TotalStudents})";
 
             WriteAdmissionsBtn.Content = canWrite
                 ? $"💾 Xác nhận Nhập vào Khóa học ({sum.SelectedCount} HV)"
@@ -173,23 +172,59 @@ public partial class StudentAdmissionPage : UserControl
         PreviewGrid.Visibility = showPreview ? Visibility.Visible : Visibility.Collapsed;
         ExistingStudentsGrid.Visibility = showPreview ? Visibility.Collapsed : Visibility.Visible;
 
+        var previewToolVis = showPreview ? Visibility.Visible : Visibility.Collapsed;
+        SortLabelText.Visibility = previewToolVis;
+        SortModeBox.Visibility = previewToolVis;
+        ReseqSoHoSoBtn.Visibility = previewToolVis;
+        FilterStatusBox.Visibility = previewToolVis;
+        SelectValidBtn.Visibility = previewToolVis;
+        SelectFilteredBtn.Visibility = previewToolVis;
+        SelectAllIncludeErrorsBtn.Visibility = previewToolVis;
+        UnselectAllBtn.Visibility = previewToolVis;
+        ExistingFilterBox.Visibility = showPreview ? Visibility.Collapsed : Visibility.Visible;
+
         var keyword = SearchBox.Text?.Trim() ?? string.Empty;
         var keywordNorm = DvhcMatcher.NormalizeSearchText(keyword);
 
         if (!showPreview)
         {
+            var exAudit = Vm.ExistingAuditSummary;
+            SummaryCountersText.Text =
+                $"Tổng khóa: {exAudit.TotalStudents} · 📷 Thiếu ảnh: {exAudit.MissingPhotoCount} · 🪪 Ngày cấp = Ngày nhập: {exAudit.BadNgayCapCount} · ✔ Hoàn tất: {exAudit.CompleteCount}";
+            StatusBannerText.Text = exAudit.AnyIssueCount == 0
+                ? $"✔ Toàn bộ {exAudit.TotalStudents} hồ sơ trong khóa đều đã có Đường dẫn ảnh và Ngày cấp CCCD chuẩn!"
+                : $"⚠ Phát hiện {exAudit.AnyIssueCount}/{exAudit.TotalStudents} hồ sơ cần rà lại: {exAudit.MissingPhotoCount} hồ sơ thiếu ảnh chân dung, {exAudit.BadNgayCapCount} hồ sơ còn để Ngày cấp CCCD = Ngày nhập.";
+
+            var exTag = (ExistingFilterBox.SelectedItem as ComboBoxItem)?.Tag as string ?? "ALL";
             IEnumerable<CourseStudentRecord> exQuery = Vm.ExistingCourseStudents;
+
+            exQuery = exTag switch
+            {
+                "ANY_ISSUE" => exQuery.Where(s => s.HasAdmissionProfileIssue),
+                "NO_PHOTO" => exQuery.Where(s => !s.HasPortraitPhoto),
+                "BAD_NGAYCAP" => exQuery.Where(s => s.IsCccdDateMissingOrSameAsImport),
+                "COMPLETE" => exQuery.Where(s => !s.HasAdmissionProfileIssue),
+                _ => exQuery
+            };
+
             if (!string.IsNullOrWhiteSpace(keywordNorm))
             {
                 exQuery = exQuery.Where(s =>
                     DvhcMatcher.NormalizeSearchText(s.HoVaTen).Contains(keywordNorm, StringComparison.Ordinal) ||
                     s.SoCCCD.Contains(keyword, StringComparison.OrdinalIgnoreCase) ||
+                    s.SoHoSo.Contains(keyword, StringComparison.OrdinalIgnoreCase) ||
                     s.MaDK.Contains(keyword, StringComparison.OrdinalIgnoreCase) ||
                     DvhcMatcher.NormalizeSearchText(s.DiaChiThuongTru).Contains(keywordNorm, StringComparison.Ordinal));
             }
             ExistingStudentsGrid.ItemsSource = exQuery.ToList();
             return;
         }
+
+        var sum = Vm.Summary;
+        var forceHint = sum.ForceSelectedErrorCount > 0 ? $" (gộp {sum.ForceSelectedErrorCount} dòng đỏ)" : string.Empty;
+        SummaryCountersText.Text =
+            $"Tổng file: {sum.TotalRows} · Hợp lệ: {sum.ValidCount + sum.NoteCount} · Dòng đỏ: {sum.ErrorCount} · Chọn nhập: {sum.SelectedCount}{forceHint}";
+        StatusBannerText.Text = Vm.StatusMessage;
 
         var tag = (FilterStatusBox.SelectedItem as ComboBoxItem)?.Tag as string ?? "ALL";
         IEnumerable<StudentAdmissionPreviewRow> query = Vm.PreviewRows;
@@ -447,8 +482,18 @@ public partial class StudentAdmissionPage : UserControl
         if (PreviewGrid.ItemsSource is IEnumerable<StudentAdmissionPreviewRow> visibleRows)
         {
             foreach (var r in visibleRows)
-                r.IsSelectedToImport = r.CanImport;
+            {
+                r.SuppressCallbacks = false;
+                r.IsSelectedToImport = true;
+            }
         }
+        RefreshView();
+    }
+
+    private void SelectAllIncludeErrors_Click(object sender, RoutedEventArgs e)
+    {
+        PreviewGrid.CommitEdit(DataGridEditingUnit.Row, true);
+        Vm.SelectAllRowsIncludingErrors();
         RefreshView();
     }
 
@@ -494,15 +539,19 @@ public partial class StudentAdmissionPage : UserControl
         Vm.SelectedHangDaoTao = HangDaoTaoBox.Text;
         Vm.ReevaluateAllRows(autoSelectValid: false);
 
-        var selected = Vm.PreviewRows.Where(r => r.IsSelectedToImport && r.CanImport).ToList();
+        var selected = Vm.PreviewRows.Where(r => r.IsSelectedToImport).ToList();
         if (selected.Count == 0 || _shell.SelectedCourse is not Course course)
         {
-            _shell.RequestMessage("Chưa có dòng hồ sơ hợp lệ nào được tích chọn để nhập vào khóa học.");
+            _shell.RequestMessage("Chưa có dòng hồ sơ nào được tích chọn để nhập vào khóa học.");
             return;
         }
 
         var firstShs = selected.First().SoHoSo;
         var lastShs = selected.Last().SoHoSo;
+        var forcedRedCount = selected.Count(r => !r.CanImport);
+        var forcedWarningLine = forcedRedCount > 0
+            ? $"\n• ⚠ LƯU Ý: Bạn đang chủ động tích gộp {forcedRedCount} hồ sơ báo đỏ (dưới tuổi / có sai sót) để nhập chung luôn!"
+            : string.Empty;
         var capacityLine = Vm.CourseMetadata?.MaxStudents is int max
             ? $"\n• Sĩ số sau khi nhập: {Vm.CourseMetadata.ExistingStudentCount + selected.Count}/{max} học viên"
             : $"\n• Sĩ số sau khi nhập: {(Vm.CourseMetadata?.ExistingStudentCount ?? 0) + selected.Count} học viên";
@@ -512,8 +561,9 @@ public partial class StudentAdmissionPage : UserControl
             $"• Khóa học: {course.DisplayName}\n" +
             $"• Hạng GPLX / Hệ đào tạo: {Vm.SelectedHangGPLX} / {Vm.SelectedHangDaoTao}\n" +
             $"• Dải Số hồ sơ: {firstShs} → {lastShs}" +
-            capacityLine + "\n" +
-            $"• Dữ liệu được ghi trong 1 Transaction nguyên tử (nếu có bất kỳ lỗi nào sẽ tự hoàn tác toàn bộ).";
+            capacityLine +
+            forcedWarningLine + "\n" +
+            $"• Dữ liệu được ghi trong 1 Transaction nguyên tử (nếu SQL Server từ chối bất kỳ dòng nào sẽ tự hoàn tác toàn bộ).";
 
         var answer = MessageBox.Show(
             Window.GetWindow(this)!,
@@ -562,6 +612,17 @@ public partial class StudentAdmissionPage : UserControl
     private void Grid_PreviewMouseRightButtonDown(object sender, MouseButtonEventArgs e) =>
         DataGridContextHelper.SelectRowUnderMouse(sender, e);
 
+    private void CtxToggleForceSelect_Click(object sender, RoutedEventArgs e)
+    {
+        PreviewGrid.CommitEdit(DataGridEditingUnit.Row, true);
+        if (PreviewGrid.SelectedItem is StudentAdmissionPreviewRow row)
+        {
+            row.SuppressCallbacks = false;
+            row.IsSelectedToImport = !row.IsSelectedToImport;
+            RefreshView();
+        }
+    }
+
     private void CtxPickDvhc_Click(object sender, RoutedEventArgs e)
     {
         if (PreviewGrid.SelectedItem is StudentAdmissionPreviewRow row)
@@ -600,6 +661,12 @@ public partial class StudentAdmissionPage : UserControl
         }
     }
 
+    private void CtxCopyExistingSoHoSo_Click(object sender, RoutedEventArgs e)
+    {
+        if (ExistingStudentsGrid.SelectedItem is CourseStudentRecord s)
+            DataGridContextHelper.CopyToClipboard(s.SoHoSo);
+    }
+
     private void CtxCopyExistingMaDk_Click(object sender, RoutedEventArgs e)
     {
         if (ExistingStudentsGrid.SelectedItem is CourseStudentRecord s)
@@ -616,5 +683,11 @@ public partial class StudentAdmissionPage : UserControl
     {
         if (ExistingStudentsGrid.SelectedItem is CourseStudentRecord s)
             DataGridContextHelper.CopyToClipboard(s.HoVaTen);
+    }
+
+    private void CtxCopyExistingPhotoPath_Click(object sender, RoutedEventArgs e)
+    {
+        if (ExistingStudentsGrid.SelectedItem is CourseStudentRecord s)
+            DataGridContextHelper.CopyToClipboard(s.DuongDanAnh);
     }
 }

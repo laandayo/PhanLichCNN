@@ -1,9 +1,11 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Threading;
 using Microsoft.Data.SqlClient;
 using PhanLich.Database;
 using PhanLich.Models;
+using PhanLich.Services;
 using PhanLich.Themes;
 using PhanLich.ViewModels;
 using PhanLich.Views.Pages;
@@ -13,6 +15,11 @@ namespace PhanLich.Views;
 public partial class MainWindow : Window
 {
     private readonly AppShellController _shell = new();
+    private readonly SystemClockDriftService _clockService = new();
+    private readonly DispatcherTimer _clockWatchTimer;
+    private ClockDriftSnapshot? _latestClockSnapshot;
+    private int _clockTicksSinceNetworkSync;
+    private bool _checkingClockNetwork;
     private readonly CourseAssignmentPage _assignPage;
     private readonly BatchSchedulePage _batchPage;
     private readonly TeacherWorkBatchPage _teacherWorkPage;
@@ -56,6 +63,78 @@ public partial class MainWindow : Window
         ApplySidebarState(_shell.Settings.IsSidebarCollapsed);
         NavigateToPage(AppPageId.SettingsConnection);
         RefreshShellChrome();
+
+        _clockWatchTimer = new DispatcherTimer(TimeSpan.FromSeconds(5), DispatcherPriority.Background, OnClockWatchTick, Dispatcher);
+        Loaded += async (_, _) =>
+        {
+            _clockWatchTimer.Start();
+            await RefreshClockDriftFromNetworkAsync();
+        };
+        Closed += (_, _) => _clockWatchTimer.Stop();
+    }
+
+    private async void OnClockWatchTick(object? sender, EventArgs e)
+    {
+        _clockTicksSinceNetworkSync++;
+
+        if (_clockService.HasSyncedReference && _clockTicksSinceNetworkSync < 120)
+        {
+            // Every 5 seconds: zero-network monotonic check catches Windows clock edits immediately
+            if (_clockService.TryGetLiveSnapshot() is ClockDriftSnapshot live)
+                ApplyClockDriftBanner(live);
+            return;
+        }
+
+        // Re-sync with authoritative NTP / HTTP / SQL clock every ~10 minutes (or sooner if not yet synced)
+        if (!_clockService.HasSyncedReference && _clockTicksSinceNetworkSync < 6)
+            return;
+
+        await RefreshClockDriftFromNetworkAsync();
+    }
+
+    private async Task RefreshClockDriftFromNetworkAsync()
+    {
+        if (_checkingClockNetwork) return;
+        _checkingClockNetwork = true;
+        try
+        {
+            _clockTicksSinceNetworkSync = 0;
+            var snap = await _clockService.CheckClockDriftAsync(_shell.LastSuccessfulSettings);
+            ApplyClockDriftBanner(snap);
+        }
+        finally
+        {
+            _checkingClockNetwork = false;
+        }
+    }
+
+    private void ApplyClockDriftBanner(ClockDriftSnapshot snapshot)
+    {
+        _latestClockSnapshot = snapshot;
+        if (snapshot.IsVerified && snapshot.IsDrifted)
+        {
+            ClockDriftText.Text = snapshot.ShortBannerText;
+            ClockDriftBorder.ToolTip = snapshot.DetailedMessage + "\n\n(Nhấp vào đây để kiểm tra lại ngay)";
+            ClockDriftBorder.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            ClockDriftBorder.Visibility = Visibility.Collapsed;
+        }
+    }
+
+    private async void ClockDriftBorder_Click(object sender, MouseButtonEventArgs e)
+    {
+        await RefreshClockDriftFromNetworkAsync();
+        if (_latestClockSnapshot is ClockDriftSnapshot snap)
+        {
+            MessageBox.Show(
+                this,
+                snap.DetailedMessage,
+                snap.IsDrifted ? "Cảnh báo lệch thời gian hệ thống" : AppMetadata.AppName,
+                MessageBoxButton.OK,
+                snap.IsDrifted ? MessageBoxImage.Warning : MessageBoxImage.Information);
+        }
     }
 
     private void SidebarToggle_Click(object sender, RoutedEventArgs e)

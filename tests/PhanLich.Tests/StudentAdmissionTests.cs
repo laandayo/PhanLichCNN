@@ -4,6 +4,7 @@ using ClosedXML.Excel;
 using PhanLich.Database;
 using PhanLich.Excel;
 using PhanLich.Models;
+using PhanLich.Services;
 using PhanLich.ViewModels;
 using Xunit;
 
@@ -206,13 +207,146 @@ public sealed class StudentAdmissionTests
             "usp_QuangLA_PM4_ThuNhanHS_ThemMoiCapNhat"));
     }
 
+    [Fact]
+    public void ExistingCourseStudentAudit_DetectsMissingPhotoAndPlaceholderNgayCapEqualImportDate()
+    {
+        var complete = new CourseStudentRecord(
+            MaDK: "44001-20261204-000001",
+            MaKH: "44001K261071",
+            HoVaTen: "NGUYỄN VĂN A",
+            NgaySinh: new DateTime(1995, 5, 10),
+            NgaySinhDisplay: "10/05/1995",
+            SoCCCD: "044095000111",
+            HangDaoTao: "C1",
+            SoHoSo: "001",
+            DuongDanAnh: @"\\192.168.1.100\gplx\CSDT\001.jpg",
+            NgayCapCccd: new DateTime(2022, 10, 14),
+            NgayCapCccdDisplay: "14/10/2022",
+            NgayNhanHoSo: new DateTime(2026, 12, 4),
+            NgayNhanHoSoDisplay: "04/12/2026");
+
+        var missingPhoto = complete with
+        {
+            MaDK = "44001-20261204-000002",
+            DuongDanAnh = ""
+        };
+
+        var uneditedNgayCap = complete with
+        {
+            MaDK = "44001-20261204-000003",
+            NgayCapCccd = new DateTime(2026, 12, 4),
+            NgayCapCccdDisplay = "04/12/2026"
+        };
+
+        var bothIssues = complete with
+        {
+            MaDK = "44001-20261204-000004",
+            DuongDanAnh = "",
+            NgayCapCccd = new DateTime(2026, 12, 4),
+            NgayCapCccdDisplay = "04/12/2026"
+        };
+
+        Assert.Equal("COMPLETE", complete.AdmissionAuditCode);
+        Assert.False(complete.HasAdmissionProfileIssue);
+
+        Assert.Equal("NO_PHOTO", missingPhoto.AdmissionAuditCode);
+        Assert.True(missingPhoto.HasAdmissionProfileIssue);
+
+        Assert.Equal("BAD_NGAYCAP", uneditedNgayCap.AdmissionAuditCode);
+        Assert.True(uneditedNgayCap.IsCccdDateEqualImportDate);
+
+        Assert.Equal("BOTH_ERR", bothIssues.AdmissionAuditCode);
+
+        var vm = new StudentAdmissionWorkspaceViewModel(new FakeAdmissionRepository());
+        vm.UpdateExistingCourseStudentsSnapshot([complete, missingPhoto, uneditedNgayCap, bothIssues]);
+
+        Assert.Equal(4, vm.ExistingAuditSummary.TotalStudents);
+        Assert.Equal(2, vm.ExistingAuditSummary.MissingPhotoCount);
+        Assert.Equal(2, vm.ExistingAuditSummary.BadNgayCapCount);
+        Assert.Equal(3, vm.ExistingAuditSummary.AnyIssueCount);
+        Assert.Equal(1, vm.ExistingAuditSummary.CompleteCount);
+    }
+
+    [Fact]
+    public async Task UnderAgeOrRedErrorRow_DefaultsUntickedButCanBeForceSelectedByUser()
+    {
+        var repo = new FakeAdmissionRepository();
+        var vm = new StudentAdmissionWorkspaceViewModel(repo);
+        var course = new Course("44001K261071", "C1K161B", new DateTime(2026, 12, 16), new DateTime(2027, 2, 24));
+        var meta = new AdmissionCourseMetadata(
+            MaKH: "44001K261071",
+            MaHangGPLX: "C1",
+            HangDaoTao: "C1",
+            MinAge: 18,
+            MaxStudents: 50,
+            ExistingStudentCount: 0,
+            NextSoHoSoInt: 1,
+            ExistingNormalizedCccds: new HashSet<string>(StringComparer.OrdinalIgnoreCase),
+            UsedSoHoSoInts: new HashSet<int>(),
+            UsedSoHoSoRaw: new HashSet<string>(StringComparer.OrdinalIgnoreCase));
+
+        vm.SetCatalogAndCourseForTest(CreateSampleDvhcCatalog(), CreateSampleProvinces(), course, meta);
+
+        // 1 valid adult + 1 under-18 student (17 years old on NgayKG 16/12/2026)
+        vm.LoadRawRowsForTest(
+        [
+            new("Sheet1", 3, "Trần Văn Đủ Tuổi", "Nam", new DateTime(2000, 1, 1), "01/01/2000", "044200001234", "Phường Đồng Hới, Quảng Trị"),
+            new("Sheet1", 4, "Lê Văn Chưa Đủ Tuổi", "Nam", new DateTime(2009, 5, 1), "01/05/2009", "044209005678", "Phường Đồng Hới, Quảng Trị")
+        ]);
+
+        Assert.Equal(StudentAdmissionRowStatus.ValidReady, vm.PreviewRows[0].Status);
+        Assert.True(vm.PreviewRows[0].IsSelectedToImport);
+
+        // Under-18 row is flagged red InvalidError and unticked by default
+        Assert.Equal(StudentAdmissionRowStatus.InvalidError, vm.PreviewRows[1].Status);
+        Assert.False(vm.PreviewRows[1].IsSelectedToImport);
+        Assert.Equal(1, vm.Summary.SelectedCount);
+
+        // User explicitly ticks the red under-18 row to force-import together
+        vm.PreviewRows[1].IsSelectedToImport = true;
+        Assert.True(vm.PreviewRows[1].IsSelectedToImport);
+        Assert.True(vm.PreviewRows[1].IsForceSelectedByUser);
+
+        // Reevaluating rows keeps the user's manual force-selection intact
+        vm.ReevaluateAllRows(autoSelectValid: false);
+        Assert.True(vm.PreviewRows[1].IsSelectedToImport);
+        Assert.Equal(2, vm.Summary.SelectedCount);
+        Assert.Equal(1, vm.Summary.ForceSelectedErrorCount);
+
+        var written = await vm.WriteSelectedToDatabaseAsync(new SqlConnectionSettings(".", "GPLX", true, null, null));
+        Assert.Equal(2, written);
+        Assert.Equal(2, repo.LastWrittenCount);
+    }
+
+    [Fact]
+    public void SystemClockDriftService_FlagsShiftedSystemClockAndPassesAccurateClock()
+    {
+        var realUtc = new DateTime(2026, 4, 3, 9, 30, 0, DateTimeKind.Utc);
+        var accurateLocalUtc = new DateTime(2026, 4, 3, 9, 31, 0, DateTimeKind.Utc);
+        var okSnap = SystemClockDriftService.EvaluateDrift(accurateLocalUtc, realUtc, "NTP");
+        Assert.True(okSnap.IsVerified);
+        Assert.False(okSnap.IsDrifted);
+
+        var shiftedDecUtc = new DateTime(2026, 12, 3, 9, 30, 0, DateTimeKind.Utc);
+        var driftSnap = SystemClockDriftService.EvaluateDrift(shiftedDecUtc, realUtc, "NTP");
+        Assert.True(driftSnap.IsVerified);
+        Assert.True(driftSnap.IsDrifted);
+        Assert.Contains("CẢNH BÁO", driftSnap.ShortBannerText);
+    }
+
     private sealed class FakeAdmissionRepository : IStudentAdmissionRepository
     {
+        public int LastWrittenCount { get; private set; }
+
         public Task<StudentAdmissionCatalogBundle> LoadCatalogBundleAsync(SqlConnectionSettings settings, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
 
         public Task<AdmissionCourseMetadata> LoadCourseAdmissionMetadataAsync(SqlConnectionSettings settings, string courseId, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
+            Task.FromResult(new AdmissionCourseMetadata(
+                courseId, "C1", "C1", 18, 50, LastWrittenCount, LastWrittenCount + 1,
+                new HashSet<string>(StringComparer.OrdinalIgnoreCase),
+                new HashSet<int>(),
+                new HashSet<string>(StringComparer.OrdinalIgnoreCase)));
 
         public Task<int> WriteStudentAdmissionsBatchAsync(
             SqlConnectionSettings settings,
@@ -220,7 +354,10 @@ public sealed class StudentAdmissionTests
             IReadOnlyList<StudentAdmissionPreviewRow> selectedRows,
             bool uppercaseNames = true,
             IProgress<(int Completed, int Total, string CurrentStudent)>? progress = null,
-            CancellationToken cancellationToken = default) =>
-            Task.FromResult(selectedRows.Count);
+            CancellationToken cancellationToken = default)
+        {
+            LastWrittenCount = selectedRows.Count;
+            return Task.FromResult(selectedRows.Count);
+        }
     }
 }

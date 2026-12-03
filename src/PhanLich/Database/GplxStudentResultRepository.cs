@@ -28,27 +28,47 @@ public sealed class GplxStudentResultRepository : IStudentResultRepository
         // Primary: Inspect all actual columns of dbo.NguoiLX, dbo.NguoiLX_HoSo & all 2-level/3-level DVHC lookup tables
         var fromTables = await LoadViaDynamicStudentTablesAsync(connection, courseId, fallbackCourseClass, cancellationToken);
 
-        // Secondary: Also try dbo.usp_NguoiLX_KetQuaDaoTao_CSDT_GetHocVien if present to supplement any computed fields
+        // Secondary: Also try dbo.usp_NguoiLX_KetQuaDaoTao_CSDT_GetHocVien & dbo.usp_QuangLA_PM4_ThuNhanHS_DSHocVien if present
         var fromProcedure = await TryLoadViaGetHocVienProcAsync(connection, courseId, fallbackCourseClass, cancellationToken);
+        var fromThuNhanProc = await TryLoadViaThuNhanDsHocVienProcAsync(connection, courseId, fallbackCourseClass, cancellationToken);
 
-        if (fromTables.Count == 0)
-            return fromProcedure;
+        IReadOnlyList<CourseStudentRecord> working = fromTables.Count > 0 ? fromTables : (fromProcedure.Count > 0 ? fromProcedure : fromThuNhanProc);
+        if (working.Count == 0)
+            return [];
 
-        if (fromProcedure.Count == 0)
-            return fromTables;
+        working = MergeSupplementList(working, fromProcedure);
+        working = MergeSupplementList(working, fromThuNhanProc);
+        return working;
+    }
 
-        var procMap = fromProcedure.ToDictionary(s => s.MaDK, StringComparer.OrdinalIgnoreCase);
-        var merged = new List<CourseStudentRecord>(fromTables.Count);
-        foreach (var t in fromTables)
+    private static IReadOnlyList<CourseStudentRecord> MergeSupplementList(
+        IReadOnlyList<CourseStudentRecord> baseRows,
+        IReadOnlyList<CourseStudentRecord> supplementRows)
+    {
+        if (supplementRows.Count == 0 || ReferenceEquals(baseRows, supplementRows))
+            return baseRows;
+
+        var map = new Dictionary<string, CourseStudentRecord>(StringComparer.OrdinalIgnoreCase);
+        foreach (var s in supplementRows)
+            map.TryAdd(s.MaDK, s);
+
+        var merged = new List<CourseStudentRecord>(baseRows.Count);
+        foreach (var t in baseRows)
         {
-            if (procMap.TryGetValue(t.MaDK, out var p))
+            if (map.TryGetValue(t.MaDK, out var p))
             {
                 merged.Add(t with
                 {
+                    SoHoSo = !string.IsNullOrWhiteSpace(t.SoHoSo) ? t.SoHoSo : p.SoHoSo,
                     GioiTinh = !string.IsNullOrWhiteSpace(t.GioiTinh) ? t.GioiTinh : p.GioiTinh,
                     DiaChiThuongTru = PickBetterAddress(t.DiaChiThuongTru, p.DiaChiThuongTru),
                     SoDienThoai = !string.IsNullOrWhiteSpace(t.SoDienThoai) ? t.SoDienThoai : p.SoDienThoai,
                     GhiChu = !string.IsNullOrWhiteSpace(t.GhiChu) ? t.GhiChu : p.GhiChu,
+                    DuongDanAnh = !string.IsNullOrWhiteSpace(t.DuongDanAnh) ? t.DuongDanAnh : p.DuongDanAnh,
+                    NgayCapCccd = t.NgayCapCccd ?? p.NgayCapCccd,
+                    NgayCapCccdDisplay = !string.IsNullOrWhiteSpace(t.NgayCapCccdDisplay) ? t.NgayCapCccdDisplay : p.NgayCapCccdDisplay,
+                    NgayNhanHoSo = t.NgayNhanHoSo ?? p.NgayNhanHoSo,
+                    NgayNhanHoSoDisplay = !string.IsNullOrWhiteSpace(t.NgayNhanHoSoDisplay) ? t.NgayNhanHoSoDisplay : p.NgayNhanHoSoDisplay,
                     ExistingSoGiayCNTN = t.ExistingSoGiayCNTN ?? p.ExistingSoGiayCNTN,
                     ExistingDiemLyThuyet = t.ExistingDiemLyThuyet ?? p.ExistingDiemLyThuyet,
                     ExistingDiemMoPhong = t.ExistingDiemMoPhong ?? p.ExistingDiemMoPhong,
@@ -245,6 +265,66 @@ public sealed class GplxStudentResultRepository : IStudentResultRepository
         }
     }
 
+    private static async Task<List<CourseStudentRecord>> TryLoadViaThuNhanDsHocVienProcAsync(
+        SqlConnection connection,
+        string courseId,
+        string fallbackCourseClass,
+        CancellationToken ct)
+    {
+        const string prmSql = """
+            SELECT prm.name, ty.name
+            FROM sys.procedures p
+            JOIN sys.schemas s ON s.schema_id = p.schema_id
+            JOIN sys.parameters prm ON prm.object_id = p.object_id
+            JOIN sys.types ty ON ty.user_type_id = prm.user_type_id
+            WHERE s.name = N'dbo' AND p.name = N'usp_QuangLA_PM4_ThuNhanHS_DSHocVien' AND prm.parameter_id > 0
+            ORDER BY prm.parameter_id;
+            """;
+
+        var prms = new List<(string Name, string SqlType)>();
+        await using (var pCmd = new SqlCommand(prmSql, connection))
+        await using (var pReader = await pCmd.ExecuteReaderAsync(ct))
+        {
+            while (await pReader.ReadAsync(ct))
+                prms.Add((pReader.GetString(0), pReader.GetString(1)));
+        }
+
+        if (prms.Count == 0)
+            return [];
+
+        try
+        {
+            await using var cmd = new SqlCommand("dbo.usp_QuangLA_PM4_ThuNhanHS_DSHocVien", connection)
+            {
+                CommandType = CommandType.StoredProcedure,
+                CommandTimeout = 25
+            };
+
+            foreach (var (name, sqlType) in prms)
+            {
+                if (name.Contains("MaKH", StringComparison.OrdinalIgnoreCase) || name.Contains("Khoa", StringComparison.OrdinalIgnoreCase))
+                    cmd.Parameters.AddWithValue(name, courseId);
+                else if (name.Contains("currentPage", StringComparison.OrdinalIgnoreCase) || name.Contains("pageIndex", StringComparison.OrdinalIgnoreCase))
+                    cmd.Parameters.AddWithValue(name, 1);
+                else if (name.Contains("rowsPerPage", StringComparison.OrdinalIgnoreCase) || name.Contains("pageSize", StringComparison.OrdinalIgnoreCase))
+                    cmd.Parameters.AddWithValue(name, 10000);
+                else if (sqlType.Contains("char", StringComparison.OrdinalIgnoreCase))
+                    cmd.Parameters.AddWithValue(name, string.Empty);
+                else if (sqlType.Contains("int", StringComparison.OrdinalIgnoreCase))
+                    cmd.Parameters.AddWithValue(name, 0);
+                else
+                    cmd.Parameters.AddWithValue(name, DBNull.Value);
+            }
+
+            await using var reader = await cmd.ExecuteReaderAsync(ct);
+            return await MapStudentRowsFromReaderAsync(reader, courseId, fallbackCourseClass, ct);
+        }
+        catch (SqlException)
+        {
+            return [];
+        }
+    }
+
     private static async Task<IReadOnlyList<CourseStudentRecord>> LoadViaDynamicStudentTablesAsync(
         SqlConnection connection,
         string courseId,
@@ -288,9 +368,19 @@ public sealed class GplxStudentResultRepository : IStudentResultRepository
         AddFirstAvailable("HoVaTen", ("lx", lxCols, "HoVaTen"), ("lx", lxCols, "HoTenIn"), ("lx", lxCols, "TenNLX"));
         AddFirstAvailable("HoDem", ("lx", lxCols, "HoDem"), ("lx", lxCols, "HoTenDem"));
         AddFirstAvailable("Ten", ("lx", lxCols, "Ten"));
+        AddFirstAvailable("SoHoSo", ("hs", hsCols, "SoHoSo"), ("lx", lxCols, "SoHoSo"));
         AddFirstAvailable("NgaySinh", ("lx", lxCols, "NgaySinh"));
         AddFirstAvailable("GioiTinh", ("lx", lxCols, "GioiTinh"), ("lx", lxCols, "Phai"), ("lx", lxCols, "MaGioiTinh"));
         AddFirstAvailable("SoCMT", ("lx", lxCols, "SoCMT"), ("lx", lxCols, "SoCCCD"), ("lx", lxCols, "CMND"), ("lx", lxCols, "SoCMND"));
+        AddFirstAvailable("NgayCapCccd",
+            ("lx", lxCols, "NgayCapCMT"), ("lx", lxCols, "CMT_NgayCap"), ("lx", lxCols, "NgayCapCCCD"),
+            ("lx", lxCols, "NgayCapCMND"), ("lx", lxCols, "NgayCap"),
+            ("hs", hsCols, "NgayCapCMT"), ("hs", hsCols, "CMT_NgayCap"), ("hs", hsCols, "NgayCap"));
+        AddFirstAvailable("NgayNhanHoSo",
+            ("hs", hsCols, "NgayNhanHSo"), ("hs", hsCols, "NgayNhanHS"), ("hs", hsCols, "NgayNhan"),
+            ("hs", hsCols, "NgayThuNhan"), ("hs", hsCols, "NgayDangKy"),
+            ("lx", lxCols, "NgayNhanHSo"), ("lx", lxCols, "NgayNhanHS"), ("lx", lxCols, "NgayNhan"),
+            ("hs", hsCols, "NgayTao"), ("lx", lxCols, "NgayTao"));
         AddFirstAvailable("SoDienThoai",
             ("lx", lxCols, "DienThoai"), ("lx", lxCols, "SoDT"), ("lx", lxCols, "SoDienThoai"), ("lx", lxCols, "SDT"), ("lx", lxCols, "DiDong"),
             ("hs", hsCols, "DienThoai"), ("hs", hsCols, "SoDT"), ("hs", hsCols, "SoDienThoai"));
@@ -309,6 +399,30 @@ public sealed class GplxStudentResultRepository : IStudentResultRepository
         AddFirstAvailable("TGThucHanhHinh", ("hs", hsCols, "TGThucHanhHinh"), ("lx", lxCols, "TGThucHanhHinh"));
         AddFirstAvailable("QDThucHanhHinh", ("hs", hsCols, "QDThucHanhHinh"), ("lx", lxCols, "QDThucHanhHinh"));
         AddFirstAvailable("KetLuanCSDT", ("hs", hsCols, "KetLuanCSDT"), ("lx", lxCols, "KetLuanCSDT"));
+
+        // Dynamically include ALL portrait photo path columns from dbo.NguoiLX and dbo.NguoiLX_HoSo
+        var photoAliases = new List<string>();
+        if (hasHoSo)
+        {
+            foreach (var col in hsCols.Where(IsPhotoPathColumnName).OrderBy(c => c, StringComparer.OrdinalIgnoreCase))
+            {
+                var alias = $"PHOTO_HS_{col}";
+                if (usedAliases.Add(alias))
+                {
+                    selectParts.Add($"hs.[{col}] AS [{alias}]");
+                    photoAliases.Add(alias);
+                }
+            }
+        }
+        foreach (var col in lxCols.Where(IsPhotoPathColumnName).OrderBy(c => c, StringComparer.OrdinalIgnoreCase))
+        {
+            var alias = $"PHOTO_LX_{col}";
+            if (usedAliases.Add(alias))
+            {
+                selectParts.Add($"lx.[{col}] AS [{alias}]");
+                photoAliases.Add(alias);
+            }
+        }
 
         // Dynamically include ALL address & 2-level/3-level DVHC columns from dbo.NguoiLX and dbo.NguoiLX_HoSo
         var addrAliases = new List<string>();
@@ -344,7 +458,7 @@ public sealed class GplxStudentResultRepository : IStudentResultRepository
         {
             cmd.Parameters.Add(new SqlParameter("@maKH", SqlDbType.VarChar, 50) { Value = courseId });
             await using var reader = await cmd.ExecuteReaderAsync(ct);
-            rows = await MapStudentRowsFromReaderAsync(reader, courseId, fallbackCourseClass, ct, addrAliases, perStudentAddrFields);
+            rows = await MapStudentRowsFromReaderAsync(reader, courseId, fallbackCourseClass, ct, addrAliases, perStudentAddrFields, photoAliases);
         }
 
         if (rows.Count > 0 && perStudentAddrFields.Count > 0)
@@ -364,6 +478,26 @@ public sealed class GplxStudentResultRepository : IStudentResultRepository
         }
 
         return rows;
+    }
+
+    private static bool IsPhotoPathColumnName(string colName)
+    {
+        var lower = colName.ToLowerInvariant();
+        if (lower.Contains("thuchanh") || lower.Contains("sathach") || lower.Contains("thanh") ||
+            lower.Contains("nhanh") || lower.Contains("danh") || lower.Contains("nganh") || lower.Contains("gplx"))
+        {
+            return false;
+        }
+
+        return lower is "duongdananh" or "anhchandung" or "duongdanfileanh" or "fileanh" or "tenfileanh" or
+                        "pathanh" or "urlanh" or "linkanh" or "hinhanh" or "anhthe" or "anh3x4" or "anhhs" or
+                        "anhnlx" or "anh" or "duongdan" or "tt_anh" or "duongdan_anh" ||
+               lower.Contains("duongdananh") ||
+               lower.Contains("anhchandung") ||
+               lower.Contains("fileanh") ||
+               lower.Contains("hinhanh") ||
+               lower.EndsWith("_anh", StringComparison.Ordinal) ||
+               lower.StartsWith("anh_", StringComparison.Ordinal);
     }
 
     private static bool IsAddressOrDvhcColumnName(string colName)
@@ -847,7 +981,8 @@ public sealed class GplxStudentResultRepository : IStudentResultRepository
         string fallbackCourseClass,
         CancellationToken ct,
         IReadOnlyList<string>? addrAliases = null,
-        Dictionary<string, Dictionary<string, string>>? rawAddrOut = null)
+        Dictionary<string, Dictionary<string, string>>? rawAddrOut = null,
+        IReadOnlyList<string>? photoAliases = null)
     {
         var colIndex = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         for (var i = 0; i < reader.FieldCount; i++)
@@ -866,6 +1001,28 @@ public sealed class GplxStudentResultRepository : IStudentResultRepository
                 }
             }
             return string.Empty;
+        }
+
+        (DateTime? Date, string Display) ReadDateValue(params string[] names)
+        {
+            foreach (var n in names)
+            {
+                if (colIndex.TryGetValue(n, out var idx) && !reader.IsDBNull(idx))
+                {
+                    var val = reader.GetValue(idx);
+                    if (val is DateTime dt && dt.Year > 1900)
+                        return (dt.Date, dt.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture));
+
+                    var s = Convert.ToString(val, CultureInfo.InvariantCulture)?.Trim();
+                    if (!string.IsNullOrWhiteSpace(s))
+                    {
+                        if (StudentIdentityNormalizer.TryParseDate(s, out var parsed) && parsed.Year > 1900)
+                            return (parsed.Date, parsed.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture));
+                        return (null, s);
+                    }
+                }
+            }
+            return (null, string.Empty);
         }
 
         double? ReadFloat(params string[] names)
@@ -958,6 +1115,51 @@ public sealed class GplxStudentResultRepository : IStudentResultRepository
             }
 
             var existingCert = ReadText("SoGiayCNTN", "SoGiayHTKH");
+            var soHoSo = ReadText("SoHoSo", "SHS", "MaHoSo");
+
+            var duongDanAnh = ReadText(
+                "DuongDanAnh", "AnhChanDung", "DuongDanFileAnh", "FileAnh",
+                "TenFileAnh", "PathAnh", "UrlAnh", "LinkAnh", "HinhAnh", "AnhThe", "Anh");
+
+            if (string.IsNullOrWhiteSpace(duongDanAnh) && photoAliases is not null)
+            {
+                foreach (var pAlias in photoAliases)
+                {
+                    var candidate = ReadText(pAlias);
+                    if (!string.IsNullOrWhiteSpace(candidate))
+                    {
+                        duongDanAnh = candidate;
+                        break;
+                    }
+                }
+            }
+
+            if (string.IsNullOrWhiteSpace(duongDanAnh))
+            {
+                foreach (var kvp in colIndex)
+                {
+                    if (!IsPhotoPathColumnName(kvp.Key) || reader.IsDBNull(kvp.Value)) continue;
+                    var candidate = Convert.ToString(reader.GetValue(kvp.Value), CultureInfo.InvariantCulture)?.Trim() ?? string.Empty;
+                    if (!string.IsNullOrWhiteSpace(candidate) && !candidate.Equals("0", StringComparison.Ordinal))
+                    {
+                        duongDanAnh = candidate;
+                        break;
+                    }
+                }
+            }
+
+            var (ngayCapDt, ngayCapStr) = ReadDateValue(
+                "NgayCapCccd", "NgayCapCMT", "CMT_NgayCap", "NgayCapCCCD", "NgayCapCMND", "NgayCap");
+
+            var (ngayNhanDt, ngayNhanStr) = ReadDateValue(
+                "NgayNhanHoSo", "NgayNhanHSo", "NgayNhanHS", "NgayNhan", "NgayThuNhan", "NgayDangKy", "NgayTao");
+
+            if (ngayNhanDt is null && CourseStudentRecord.TryExtractDateFromMaDk(maDK) is DateTime fallbackMaDkDate)
+            {
+                ngayNhanDt = fallbackMaDkDate;
+                if (string.IsNullOrWhiteSpace(ngayNhanStr))
+                    ngayNhanStr = fallbackMaDkDate.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
+            }
 
             list.Add(new CourseStudentRecord(
                 MaDK: maDK,
@@ -981,7 +1183,13 @@ public sealed class GplxStudentResultRepository : IStudentResultRepository
                 GioiTinh: gioiTinh,
                 DiaChiThuongTru: LooksLikePureCode(diaChi) ? string.Empty : diaChi,
                 SoDienThoai: sdt,
-                GhiChu: ghiChu));
+                GhiChu: ghiChu,
+                SoHoSo: soHoSo,
+                DuongDanAnh: duongDanAnh,
+                NgayCapCccd: ngayCapDt,
+                NgayCapCccdDisplay: ngayCapStr,
+                NgayNhanHoSo: ngayNhanDt,
+                NgayNhanHoSoDisplay: ngayNhanStr));
         }
 
         return list;

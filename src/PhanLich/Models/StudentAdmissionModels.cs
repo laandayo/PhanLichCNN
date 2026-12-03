@@ -117,7 +117,15 @@ public sealed record StudentAdmissionSummary(
     int ErrorCount,
     int UnmatchedDvhcCount,
     int DuplicateCccdCount,
-    int SelectedCount);
+    int SelectedCount,
+    int ForceSelectedErrorCount = 0);
+
+public sealed record ExistingCourseAuditSummary(
+    int TotalStudents,
+    int MissingPhotoCount,
+    int BadNgayCapCount,
+    int AnyIssueCount,
+    int CompleteCount);
 
 public sealed class StudentAdmissionPreviewRow : INotifyPropertyChanged
 {
@@ -159,13 +167,21 @@ public sealed class StudentAdmissionPreviewRow : INotifyPropertyChanged
     }
 
     public bool CanImport => Status is StudentAdmissionRowStatus.ValidReady or StudentAdmissionRowStatus.ValidWithNote;
+    public bool IsForceSelectedByUser { get; private set; }
 
     public bool IsSelectedToImport
     {
         get => _isSelectedToImport;
         set
         {
-            var allowed = value && CanImport;
+            // During bulk auto-selection (SuppressCallbacks == true), red InvalidError rows stay unticked by default.
+            // When the user explicitly clicks the checkbox (SuppressCallbacks == false), allow ticking even red/under-18 rows!
+            var allowed = SuppressCallbacks ? (value && CanImport) : value;
+            if (!SuppressCallbacks)
+                IsForceSelectedByUser = allowed && !CanImport;
+            else if (!allowed)
+                IsForceSelectedByUser = false;
+
             if (_isSelectedToImport == allowed) return;
             _isSelectedToImport = allowed;
             OnPropertyChanged();
@@ -420,14 +436,18 @@ public sealed class StudentAdmissionPreviewRow : INotifyPropertyChanged
         var wasInvalid = !CanImport;
         Status = status;
         IssuesText = issuesText;
-        if (!CanImport && _isSelectedToImport)
+        if (CanImport)
+        {
+            IsForceSelectedByUser = false;
+            if (autoSelectIfNewlyValid && wasInvalid && !_isSelectedToImport)
+            {
+                _isSelectedToImport = true;
+                OnPropertyChanged(nameof(IsSelectedToImport));
+            }
+        }
+        else if (_isSelectedToImport && !IsForceSelectedByUser)
         {
             _isSelectedToImport = false;
-            OnPropertyChanged(nameof(IsSelectedToImport));
-        }
-        else if (CanImport && autoSelectIfNewlyValid && wasInvalid && !_isSelectedToImport)
-        {
-            _isSelectedToImport = true;
             OnPropertyChanged(nameof(IsSelectedToImport));
         }
     }

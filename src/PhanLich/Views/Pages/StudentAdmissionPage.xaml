@@ -167,8 +167,8 @@
               </StackPanel>
             </Border>
 
-            <TextBlock Text="Sắp xếp:" VerticalAlignment="Center" FontWeight="SemiBold" Margin="2,4,4,4"/>
-            <ComboBox x:Name="SortModeBox" Width="210" SelectedIndex="0" SelectionChanged="SortModeBox_SelectionChanged">
+            <TextBlock Text="Sắp xếp:" VerticalAlignment="Center" FontWeight="SemiBold" Margin="2,4,4,4" x:Name="SortLabelText"/>
+            <ComboBox x:Name="SortModeBox" Width="205" SelectedIndex="0" SelectionChanged="SortModeBox_SelectionChanged">
               <ComboBoxItem Content="Thứ tự gốc trong file Excel" Tag="EXCEL"/>
               <ComboBoxItem Content="Tên chính A → Z (chuẩn tiếng Việt)" Tag="NAME_ASC"/>
               <ComboBoxItem Content="Tên chính Z → A" Tag="NAME_DESC"/>
@@ -184,19 +184,28 @@
                     Click="ReseqSoHoSo_Click"/>
 
             <TextBlock Text="Lọc:" VerticalAlignment="Center" FontWeight="SemiBold" Margin="8,4,4,4"/>
-            <ComboBox x:Name="FilterStatusBox" Width="185" SelectedIndex="0" SelectionChanged="Filter_Changed">
+            <ComboBox x:Name="FilterStatusBox" Width="190" SelectedIndex="0" SelectionChanged="Filter_Changed">
               <ComboBoxItem Content="Tất cả dòng hồ sơ" Tag="ALL"/>
               <ComboBoxItem Content="✔ Tất cả Hợp lệ (Sẵn sàng nhập)" Tag="READY_ALL"/>
               <ComboBoxItem Content="⚠ Có lưu ý tự chuẩn hóa (Giới tính / ĐVHC)" Tag="NOTE_ONLY"/>
-              <ComboBoxItem Content="✖ Cần sửa lỗi (Trùng CCCD / Thiếu ĐVHC)" Tag="ERROR_ONLY"/>
+              <ComboBoxItem Content="✖ Dòng báo đỏ (Dưới tuổi / Sai sót)" Tag="ERROR_ONLY"/>
               <ComboBoxItem Content="📍 Chưa khớp mã ĐVHC 2 cấp" Tag="UNMATCHED_DVHC"/>
             </ComboBox>
 
-            <TextBlock Text="Tìm:" VerticalAlignment="Center" Margin="8,4,4,4"/>
-            <TextBox x:Name="SearchBox" Width="150" ToolTip="Tìm nhanh theo Họ tên, CCCD, Số hồ sơ hoặc Địa chỉ" TextChanged="SearchBox_TextChanged"/>
+            <ComboBox x:Name="ExistingFilterBox" Width="255" SelectedIndex="0" Visibility="Collapsed" SelectionChanged="Filter_Changed">
+              <ComboBoxItem Content="Tất cả học viên đã có trong khóa" Tag="ALL"/>
+              <ComboBoxItem Content="⚠ CÒN THIẾU SÓT (Thiếu ảnh HOẶC Ngày cấp = Ngày nhập)" Tag="ANY_ISSUE"/>
+              <ComboBoxItem Content="📷 Hồ sơ CÒN THIẾU ẢNH (Đường dẫn ảnh trống)" Tag="NO_PHOTO"/>
+              <ComboBoxItem Content="🪪 Hồ sơ SAI NGÀY CẤP CCCD (= Ngày nhập / Trống)" Tag="BAD_NGAYCAP"/>
+              <ComboBoxItem Content="✔ Hồ sơ ĐÃ HOÀN TẤT (Đủ ảnh &amp; Ngày cấp chuẩn)" Tag="COMPLETE"/>
+            </ComboBox>
 
-            <Button x:Name="SelectValidBtn" Content="☑ Chọn Hợp lệ" Padding="8,5" Click="SelectValid_Click"/>
-            <Button x:Name="SelectFilteredBtn" Content="☑ Chọn Đang lọc" Padding="8,5" Click="SelectFiltered_Click"/>
+            <TextBlock Text="Tìm:" VerticalAlignment="Center" Margin="8,4,4,4"/>
+            <TextBox x:Name="SearchBox" Width="145" ToolTip="Tìm nhanh theo Họ tên, CCCD, Số hồ sơ hoặc Địa chỉ" TextChanged="SearchBox_TextChanged"/>
+
+            <Button x:Name="SelectValidBtn" Content="☑ Chọn Hợp lệ" Padding="8,5" ToolTip="Chỉ tích chọn các hồ sơ hợp lệ (bỏ tích dòng báo đỏ)" Click="SelectValid_Click"/>
+            <Button x:Name="SelectFilteredBtn" Content="☑ Chọn Đang lọc" Padding="8,5" ToolTip="Tích chọn toàn bộ dòng đang hiển thị theo bộ lọc (kể cả dòng báo đỏ / dưới 18 tuổi nếu đang lọc)" Click="SelectFiltered_Click"/>
+            <Button x:Name="SelectAllIncludeErrorsBtn" Content="☑ Chọn Cả dòng đỏ" Padding="8,5" ToolTip="Chủ động tích chọn gộp toàn bộ dòng trong bảng (bao gồm cả hồ sơ dưới 18 tuổi / sai sót đỏ)" Click="SelectAllIncludeErrors_Click"/>
             <Button x:Name="UnselectAllBtn" Content="☐ Bỏ chọn" Padding="8,5" Click="UnselectAll_Click"/>
           </WrapPanel>
         </DockPanel>
@@ -232,6 +241,7 @@
                 PreviewMouseRightButtonDown="Grid_PreviewMouseRightButtonDown">
         <DataGrid.ContextMenu>
           <ContextMenu>
+            <MenuItem Header="☑ Bật / Tắt tích chọn nhập dòng này (kể cả dòng đỏ)" Click="CtxToggleForceSelect_Click"/>
             <MenuItem Header="📍 Chọn / Đổi Đơn vị hành chính 2 cấp (DM_DVHC)…" Click="CtxPickDvhc_Click"/>
             <MenuItem Header="⚧ Đổi nhanh Giới tính (Nam ↔ Nữ)" Click="CtxToggleGender_Click"/>
             <Separator/>
@@ -349,30 +359,56 @@
         </DataGrid.Columns>
       </DataGrid>
 
-      <!-- Tab 2: Existing Students Already Saved in Selected Course -->
+      <!-- Tab 2: Existing Students Already Saved in Selected Course (Photo &amp; CCCD Issue Date Audit) -->
       <DataGrid x:Name="ExistingStudentsGrid"
                 Visibility="Collapsed"
                 AutoGenerateColumns="False"
                 IsReadOnly="True"
                 CanUserAddRows="False"
                 CanUserDeleteRows="False"
+                CanUserSortColumns="True"
                 SelectionMode="Single"
                 PreviewMouseRightButtonDown="Grid_PreviewMouseRightButtonDown">
         <DataGrid.ContextMenu>
           <ContextMenu>
+            <MenuItem Header="📋 Copy Số hồ sơ" Click="CtxCopyExistingSoHoSo_Click"/>
             <MenuItem Header="📋 Copy Mã học viên (MaDK)" Click="CtxCopyExistingMaDk_Click"/>
             <MenuItem Header="📋 Copy Số CCCD / CMND" Click="CtxCopyExistingCccd_Click"/>
             <MenuItem Header="📋 Copy Họ và tên" Click="CtxCopyExistingName_Click"/>
+            <MenuItem Header="📋 Copy Đường dẫn ảnh" Click="CtxCopyExistingPhotoPath_Click"/>
           </ContextMenu>
         </DataGrid.ContextMenu>
+
+        <DataGrid.RowStyle>
+          <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
+            <Style.Triggers>
+              <DataTrigger Binding="{Binding AdmissionAuditCode}" Value="BOTH_ERR">
+                <Setter Property="Background" Value="{DynamicResource DangerSubtleBrush}"/>
+              </DataTrigger>
+              <DataTrigger Binding="{Binding AdmissionAuditCode}" Value="NO_PHOTO">
+                <Setter Property="Background" Value="{DynamicResource DangerSubtleBrush}"/>
+              </DataTrigger>
+              <DataTrigger Binding="{Binding AdmissionAuditCode}" Value="BAD_NGAYCAP">
+                <Setter Property="Background" Value="{DynamicResource WarningSubtleBrush}"/>
+              </DataTrigger>
+            </Style.Triggers>
+          </Style>
+        </DataGrid.RowStyle>
+
         <DataGrid.Columns>
-          <DataGridTextColumn Header="Mã học viên (MaDK)" Binding="{Binding MaDK}" Width="165"/>
-          <DataGridTextColumn Header="Họ và tên" Binding="{Binding HoVaTen}" Width="200"/>
-          <DataGridTextColumn Header="Ngày sinh" Binding="{Binding NgaySinhDisplay}" Width="105"/>
-          <DataGridTextColumn Header="Giới tính" Binding="{Binding GioiTinh}" Width="80"/>
-          <DataGridTextColumn Header="CCCD / HC" Binding="{Binding SoCCCD}" Width="130"/>
-          <DataGridTextColumn Header="Hạng ĐT" Binding="{Binding HangDaoTao}" Width="85"/>
-          <DataGridTextColumn Header="Địa chỉ thường trú (ĐVHC)" Binding="{Binding DiaChiThuongTru}" Width="*"/>
+          <DataGridTextColumn Header="Số HS" Binding="{Binding SoHoSo}" Width="68"/>
+          <DataGridTextColumn Header="Mã học viên (MaDK)" Binding="{Binding MaDK}" Width="158"/>
+          <DataGridTextColumn Header="Họ và tên" Binding="{Binding HoVaTen}" Width="185"/>
+          <DataGridTextColumn Header="Ngày sinh" Binding="{Binding NgaySinhDisplay}" Width="96"/>
+          <DataGridTextColumn Header="Giới tính" Binding="{Binding GioiTinh}" Width="72"/>
+          <DataGridTextColumn Header="CCCD / HC" Binding="{Binding SoCCCD}" Width="122"/>
+          <DataGridTextColumn Header="Ảnh 3x4" Binding="{Binding PhotoStatusBadge}" Width="105"/>
+          <DataGridTextColumn Header="Ngày cấp CCCD" Binding="{Binding NgayCapCccdDisplay}" Width="110"/>
+          <DataGridTextColumn Header="Ngày nhận HS" Binding="{Binding NgayNhanHoSoDisplay}" Width="105"/>
+          <DataGridTextColumn Header="Check Ngày cấp" Binding="{Binding CccdDateCheckBadge}" Width="128"/>
+          <DataGridTextColumn Header="Rà soát thiếu sót hồ sơ" Binding="{Binding AdmissionAuditSummary}" Width="265"/>
+          <DataGridTextColumn Header="Đường dẫn ảnh" Binding="{Binding DuongDanAnh}" Width="190"/>
+          <DataGridTextColumn Header="Địa chỉ thường trú (ĐVHC)" Binding="{Binding DiaChiThuongTru}" Width="*" MinWidth="200"/>
         </DataGrid.Columns>
       </DataGrid>
     </Grid>

@@ -195,7 +195,15 @@ public sealed class StudentAdmissionWorkspaceViewModel : INotifyPropertyChanged
         ErrorCount: PreviewRows.Count(r => r.Status == StudentAdmissionRowStatus.InvalidError),
         UnmatchedDvhcCount: PreviewRows.Count(r => r.MatchedDvhc is null),
         DuplicateCccdCount: PreviewRows.Count(r => r.IssuesText.Contains("CCCD", StringComparison.OrdinalIgnoreCase) && r.Status == StudentAdmissionRowStatus.InvalidError),
-        SelectedCount: PreviewRows.Count(r => r.IsSelectedToImport));
+        SelectedCount: PreviewRows.Count(r => r.IsSelectedToImport),
+        ForceSelectedErrorCount: PreviewRows.Count(r => r.IsSelectedToImport && !r.CanImport));
+
+    public ExistingCourseAuditSummary ExistingAuditSummary => new(
+        TotalStudents: ExistingCourseStudents.Count,
+        MissingPhotoCount: ExistingCourseStudents.Count(s => !s.HasPortraitPhoto),
+        BadNgayCapCount: ExistingCourseStudents.Count(s => s.IsCccdDateMissingOrSameAsImport),
+        AnyIssueCount: ExistingCourseStudents.Count(s => s.HasAdmissionProfileIssue),
+        CompleteCount: ExistingCourseStudents.Count(s => !s.HasAdmissionProfileIssue));
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -293,6 +301,7 @@ public sealed class StudentAdmissionWorkspaceViewModel : INotifyPropertyChanged
         foreach (var s in students)
             ExistingCourseStudents.Add(s);
         OnPropertyChanged(nameof(ExistingCourseStudents));
+        OnPropertyChanged(nameof(ExistingAuditSummary));
     }
 
     public IReadOnlyList<ExcelSheetInspection> InspectFileSheets(string path) =>
@@ -548,6 +557,25 @@ public sealed class StudentAdmissionWorkspaceViewModel : INotifyPropertyChanged
         NotifyAllSummaryProperties();
     }
 
+    public void SelectAllRowsIncludingErrors()
+    {
+        _suppressRowCallbacks = true;
+        try
+        {
+            foreach (var r in PreviewRows)
+            {
+                r.SuppressCallbacks = false;
+                r.IsSelectedToImport = true;
+            }
+        }
+        finally
+        {
+            _suppressRowCallbacks = false;
+        }
+        UpdateSummaryStatusBanner();
+        NotifyAllSummaryProperties();
+    }
+
     public void ClearAllSelections()
     {
         _suppressRowCallbacks = true;
@@ -586,9 +614,9 @@ public sealed class StudentAdmissionWorkspaceViewModel : INotifyPropertyChanged
             throw new InvalidOperationException("Chưa chọn Khóa học đích.");
 
         ReevaluateAllRows(autoSelectValid: false);
-        var toWrite = PreviewRows.Where(r => r.IsSelectedToImport && r.CanImport).ToList();
+        var toWrite = PreviewRows.Where(r => r.IsSelectedToImport).ToList();
         if (toWrite.Count == 0)
-            throw new InvalidOperationException("Chưa có hồ sơ hợp lệ nào được tích chọn để lưu vào SQL Server.");
+            throw new InvalidOperationException("Chưa có hồ sơ nào được tích chọn để lưu vào SQL Server.");
 
         var options = new StudentAdmissionBatchOptions(
             MaKH: CurrentCourse.MaKH,
@@ -1089,6 +1117,7 @@ public sealed class StudentAdmissionWorkspaceViewModel : INotifyPropertyChanged
     private void NotifyAllSummaryProperties()
     {
         OnPropertyChanged(nameof(Summary));
+        OnPropertyChanged(nameof(ExistingAuditSummary));
     }
 
     private void OnPropertyChanged([CallerMemberName] string? propertyName = null) =>

@@ -28,7 +28,13 @@ public sealed record CourseStudentRecord(
     string GioiTinh = "",
     string DiaChiThuongTru = "",
     string SoDienThoai = "",
-    string GhiChu = "")
+    string GhiChu = "",
+    string SoHoSo = "",
+    string DuongDanAnh = "",
+    DateTime? NgayCapCccd = null,
+    string NgayCapCccdDisplay = "",
+    DateTime? NgayNhanHoSo = null,
+    string NgayNhanHoSoDisplay = "")
 {
     public int? BirthYear => NgaySinh?.Year
         ?? (StudentIdentityNormalizer.TryExtractBirthYear(NgaySinhDisplay, null, out var y) ? y : null);
@@ -37,6 +43,53 @@ public sealed record CourseStudentRecord(
         ExistingDiemLyThuyet is not null ||
         ExistingDiemDuong is not null ||
         ExistingGioDuong is not null;
+
+    public bool HasPortraitPhoto => !string.IsNullOrWhiteSpace(DuongDanAnh);
+
+    public string PhotoStatusBadge => HasPortraitPhoto ? "✔ Đã có ảnh" : "✖ Thiếu ảnh";
+
+    public bool IsCccdDateEqualImportDate =>
+        NgayCapCccd is DateTime cap &&
+        ((NgayNhanHoSo is DateTime nhan && cap.Date == nhan.Date) ||
+         (TryExtractDateFromMaDk(MaDK) is DateTime dkDate && cap.Date == dkDate.Date));
+
+    public bool IsCccdDateMissingOrSameAsImport =>
+        NgayCapCccd is null || IsCccdDateEqualImportDate;
+
+    public string CccdDateCheckBadge =>
+        IsCccdDateEqualImportDate
+            ? "⚠ Trùng ngày nhập"
+            : NgayCapCccd is null
+                ? "⚠ Trống ngày cấp"
+                : "✔ Đã nhập chuẩn";
+
+    public bool HasAdmissionProfileIssue => !HasPortraitPhoto || IsCccdDateMissingOrSameAsImport;
+
+    public string AdmissionAuditCode =>
+        !HasPortraitPhoto && IsCccdDateMissingOrSameAsImport ? "BOTH_ERR" :
+        !HasPortraitPhoto ? "NO_PHOTO" :
+        IsCccdDateMissingOrSameAsImport ? "BAD_NGAYCAP" : "COMPLETE";
+
+    public string AdmissionAuditSummary => AdmissionAuditCode switch
+    {
+        "BOTH_ERR" => IsCccdDateEqualImportDate
+            ? "✖ Thiếu ảnh · ⚠ Ngày cấp CCCD = Ngày nhập (chưa sửa)"
+            : "✖ Thiếu ảnh · ⚠ Chưa có Ngày cấp CCCD",
+        "NO_PHOTO" => "✖ Còn thiếu ảnh chân dung (Đường dẫn ảnh trống)",
+        "BAD_NGAYCAP" => IsCccdDateEqualImportDate
+            ? "⚠ Ngày cấp CCCD đang bằng Ngày nhập (cần sửa lại)"
+            : "⚠ Chưa có Ngày cấp CCCD",
+        _ => "✔ Đã có ảnh & Ngày cấp CCCD hợp lệ"
+    };
+
+    public static DateTime? TryExtractDateFromMaDk(string? maDk)
+    {
+        if (string.IsNullOrWhiteSpace(maDk)) return null;
+        var m = Regex.Match(maDk.Trim(), @"(?:^|-)((?:19|20)\d{6})(?:-|$)");
+        if (m.Success && DateTime.TryParseExact(m.Groups[1].Value, "yyyyMMdd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var dt))
+            return dt.Date;
+        return null;
+    }
 }
 
 public sealed record ExcelFiveScoresRow(
