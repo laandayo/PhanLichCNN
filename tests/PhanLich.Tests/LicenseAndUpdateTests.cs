@@ -23,7 +23,7 @@ public sealed class LicenseAndUpdateTests
     [InlineData("A1", "A1m")]
     [InlineData("A3", "B1")]
     [InlineData("B1, B2", "B")]
-    [InlineData("B2/C", "B, C")]
+    [InlineData("B2/C", "B, Cm")]
     public void VietnamLicenseClassConverter_ConvertsOldClassesToNew2025LawAccurately(string rawOld, string expectedNew)
     {
         Assert.Equal(expectedNew, VietnamLicenseClassConverter.ConvertOldToNew2025(rawOld));
