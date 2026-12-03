@@ -16,7 +16,7 @@ public sealed class DatabaseDiscoveryService
     {
         ["KhoaHoc"] = ["MaKH", "TenKH", "NgayKG", "NgayBG"],
         ["GiaoVien"] = ["MaGV", "HoTenDem", "TenGV", "LoaiHinh_DaoTao", "TrangThai"],
-        ["XeTap"] = ["BienSoXe", "NhanHieu", "LoaiXe", "HangXe", "MauXe", "TrangThai"],
+        ["XeTap"] = ["BienSoXe", "NhanHieu", "LoaiXe", "MauXe", "TrangThai"],
         ["KhoaHoc_GiaoVien"] = ["MaKH", "MaGV", "TrangThai", "IsKhoaHocGiaoVien", "NgayBD", "NgayKT", "MaLichLV"],
         ["KhoaHoc_XeTap"] = ["MaLichSD", "MaKH", "BienSoXe", "MaGV", "TenGV", "DiaDiem", "GhiChu", "TrangThai", "IsKhoaHocXeTap", "NgayBD", "NgayKT"]
     };
@@ -35,7 +35,6 @@ public sealed class DatabaseDiscoveryService
         ["XeTap.BienSoXe"] = (TextTypes, 10),
         ["XeTap.NhanHieu"] = (TextTypes, 1),
         ["XeTap.LoaiXe"] = (TextTypes, 1),
-        ["XeTap.HangXe"] = (TextTypes, 1),
         ["XeTap.MauXe"] = (TextTypes, 1),
         ["XeTap.TrangThai"] = (["bit"], 0),
         ["KhoaHoc_GiaoVien.MaKH"] = (TextTypes, 13),

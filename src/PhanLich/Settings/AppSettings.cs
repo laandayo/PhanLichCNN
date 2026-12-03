@@ -2,7 +2,7 @@ namespace PhanLich.Settings;
 
 public sealed class AppSettings
 {
-    public const string AppVersion = "1.0.0";
+    public static string AppVersion => AppMetadata.Version;
 
     public string Theme { get; set; } = "Light";
     public bool IsSidebarCollapsed { get; set; } = false;

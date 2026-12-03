@@ -35,6 +35,7 @@ public partial class IntroSplashWindow : Window
     public IntroSplashWindow()
     {
         InitializeComponent();
+        Title = AppMetadata.AppName;
         Loaded += OnLoaded;
         Closed += OnClosed;
     }

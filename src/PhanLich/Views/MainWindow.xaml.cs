@@ -45,6 +45,11 @@ public partial class MainWindow : Window
         _shell.ErrorOccurred += ShowErrorDialog;
         _shell.MessageRequested += ShowInfoMessage;
 
+        Title = AppMetadata.MainWindowTitle;
+        SidebarBrandNameText.Text = AppMetadata.AppName;
+        SidebarVersionText.Text = AppMetadata.VersionLabel;
+        SidebarAuthorText.Text = AppMetadata.AuthorLabel;
+
         FontSize = _shell.Settings.BaseFontSize;
         ApplySidebarState(_shell.Settings.IsSidebarCollapsed);
         NavigateToPage(AppPageId.SettingsConnection);
@@ -162,7 +167,7 @@ public partial class MainWindow : Window
                 NavSettings.IsChecked = true;
                 PageHost.Content = _settingsPage;
                 PageTitleText.Text = "Kết nối & Cài đặt";
-                PageSubtitleText.Text = "Quản lý kết nối SQL Server, tùy chỉnh giao diện và thông tin phiên bản v1.3.0";
+                PageSubtitleText.Text = $"Quản lý kết nối SQL Server, tùy chỉnh giao diện và kiểm tra cập nhật ({AppMetadata.VersionTag})";
                 break;
         }
     }
@@ -176,6 +181,28 @@ public partial class MainWindow : Window
             ThemeToggleBtn.Content = ThemeManager.IsDark ? "☀️ Tông Sáng" : "🌙 Tông Tối";
             QuickSyncBtn.IsEnabled = _shell.IsIdle && _shell.CanEnterScheduling;
             FooterStatusText.Text = _shell.FooterMessage;
+
+            if (!_shell.IsIdle)
+            {
+                ShellProgressPanel.Visibility = Visibility.Visible;
+                if (_shell.ProgressPercentage is double pct)
+                {
+                    ShellProgressBar.IsIndeterminate = false;
+                    ShellProgressBar.Value = pct;
+                    ShellProgressPercentText.Text = $"{pct:0}%";
+                }
+                else
+                {
+                    ShellProgressBar.IsIndeterminate = true;
+                    ShellProgressPercentText.Text = "Đang xử lý…";
+                }
+            }
+            else
+            {
+                ShellProgressBar.IsIndeterminate = false;
+                ShellProgressPanel.Visibility = Visibility.Collapsed;
+                ShellProgressPercentText.Text = string.Empty;
+            }
 
             if (_shell.CanWriteVehicleSchedules && _shell.CanWriteTeacherWorkSchedules)
             {
@@ -317,7 +344,7 @@ public partial class MainWindow : Window
     private void ThemeToggle_Click(object sender, RoutedEventArgs e) => _shell.ToggleTheme();
 
     private void ShowInfoMessage(string message) =>
-        MessageBox.Show(this, message, "PhanLich GPLX", MessageBoxButton.OK, MessageBoxImage.Information);
+        MessageBox.Show(this, message, AppMetadata.AppName, MessageBoxButton.OK, MessageBoxImage.Information);
 
     private void ShowErrorDialog(string title, Exception exception)
     {
@@ -329,6 +356,7 @@ public partial class MainWindow : Window
         var dialog = new Window
         {
             Title = title,
+            Icon = Icon,
             Width = 700,
             Height = 430,
             Owner = this,

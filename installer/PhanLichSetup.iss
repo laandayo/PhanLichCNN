@@ -1,6 +1,12 @@
-#define MyAppName "PhanLich GPLX"
-#define MyAppVersion "1.0.0"
-#define MyAppPublisher "GPLX Tools"
+#ifndef MyAppName
+  #define MyAppName "Phần Mềm Support GPLX"
+#endif
+#ifndef MyAppVersion
+  #define MyAppVersion "1.4.0"
+#endif
+#ifndef MyAppPublisher
+  #define MyAppPublisher "GPLX Tools"
+#endif
 #define MyAppExeName "PhanLich.exe"
 
 [Setup]
@@ -14,6 +20,8 @@ DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
+SetupIconFile=..\assets\icon.ico
+UninstallDisplayIcon={app}\{#MyAppExeName}
 OutputDir=..\dist
 OutputBaseFilename=PhanLich-Setup-v{#MyAppVersion}
 Compression=lzma2

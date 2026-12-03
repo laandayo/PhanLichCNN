@@ -598,6 +598,70 @@
     <Setter Property="Cursor" Value="Arrow"/>
   </Style>
 
+  <!-- Modern Theme-Aware ProgressBar (Determinate &amp; Smooth Indeterminate Glider — No Windows Default Green) -->
+  <Style TargetType="ProgressBar">
+    <Setter Property="OverridesDefaultStyle" Value="True"/>
+    <Setter Property="SnapsToDevicePixels" Value="True"/>
+    <Setter Property="Height" Value="8"/>
+    <Setter Property="Minimum" Value="0"/>
+    <Setter Property="Maximum" Value="100"/>
+    <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
+    <Setter Property="Background" Value="{DynamicResource ScrollTrackBrush}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}"/>
+    <Setter Property="BorderThickness" Value="1"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="ProgressBar">
+          <Border x:Name="PART_Track"
+                  Background="{TemplateBinding Background}"
+                  BorderBrush="{TemplateBinding BorderBrush}"
+                  BorderThickness="{TemplateBinding BorderThickness}"
+                  CornerRadius="4"
+                  ClipToBounds="True"
+                  SnapsToDevicePixels="True">
+            <Grid>
+              <Border x:Name="PART_Indicator"
+                      HorizontalAlignment="Left"
+                      CornerRadius="3.5"
+                      Background="{TemplateBinding Foreground}"/>
+
+              <Border x:Name="IndeterminateBar"
+                      Width="110"
+                      HorizontalAlignment="Left"
+                      CornerRadius="3.5"
+                      Background="{TemplateBinding Foreground}"
+                      Visibility="Collapsed">
+                <Border.RenderTransform>
+                  <TranslateTransform x:Name="IndeterminateTranslate" X="-110"/>
+                </Border.RenderTransform>
+              </Border>
+            </Grid>
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsIndeterminate" Value="True">
+              <Setter TargetName="PART_Indicator" Property="Visibility" Value="Collapsed"/>
+              <Setter TargetName="IndeterminateBar" Property="Visibility" Value="Visible"/>
+              <Trigger.EnterActions>
+                <BeginStoryboard x:Name="IndeterminateStoryboard">
+                  <Storyboard RepeatBehavior="Forever">
+                    <DoubleAnimation Storyboard.TargetName="IndeterminateTranslate"
+                                     Storyboard.TargetProperty="X"
+                                     From="-110"
+                                     To="360"
+                                     Duration="0:0:1.15"/>
+                  </Storyboard>
+                </BeginStoryboard>
+              </Trigger.EnterActions>
+              <Trigger.ExitActions>
+                <StopStoryboard BeginStoryboardName="IndeterminateStoryboard"/>
+              </Trigger.ExitActions>
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
   <!-- Modern ComboBoxItem -->
   <Style TargetType="ComboBoxItem">
     <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>

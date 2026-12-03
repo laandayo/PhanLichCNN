@@ -30,6 +30,7 @@ public sealed class AppShellController
     public GplxDatabaseAdapter Database { get; } = new(new DatabaseDiscoveryService());
     public GplxScheduleRepository ScheduleRepository { get; } = new();
     public GplxStudentResultRepository StudentResultRepository { get; } = new();
+    public GitHubUpdateService UpdateService { get; } = new();
     public ScheduleWorkspaceViewModel Workspace { get; }
     public TeacherWorkWorkspaceViewModel TeacherWorkWorkspace { get; }
     public StudentExamWorkspaceViewModel StudentExamWorkspace { get; }
@@ -44,6 +45,7 @@ public sealed class AppShellController
     public IReadOnlyList<TrainingVehicle> CourseVehicles { get; private set; } = [];
 
     public bool IsBusy { get; private set; }
+    public double? ProgressPercentage { get; private set; }
     public string FooterMessage { get; private set; } = "Chưa kết nối SQL Server — mở mục 'Kết nối & Cài đặt' để bắt đầu.";
     public string ConnectionBanner { get; private set; } = "Chưa kết nối";
     public string CompatibilityBanner { get; private set; } = "Chưa kiểm tra tương thích";
@@ -499,6 +501,14 @@ public sealed class AppShellController
     public void SetBusy(bool busy, string? status = null)
     {
         IsBusy = busy;
+        if (!busy) ProgressPercentage = null;
+        if (status is not null) FooterMessage = status;
+        RaiseStateChanged();
+    }
+
+    public void ReportProgress(double? percentage, string? status = null)
+    {
+        ProgressPercentage = percentage is double p ? Math.Clamp(p, 0, 100) : null;
         if (status is not null) FooterMessage = status;
         RaiseStateChanged();
     }

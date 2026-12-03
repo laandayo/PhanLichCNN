@@ -1,10 +1,20 @@
 ﻿$ErrorActionPreference = "Stop"
-$Version = "1.0.0"
 $RootDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 Set-Location $RootDir
 
+# Read single source of truth from app-metadata.props
+$MetaPath = Join-Path $RootDir "app-metadata.props"
+if (-not (Test-Path $MetaPath)) {
+    throw "Khong tim thay file cau hinh trung tam: $MetaPath"
+}
+[xml]$MetaXml = Get-Content $MetaPath -Encoding UTF8
+$Pg = $MetaXml.Project.PropertyGroup
+$AppName = [string]$Pg.AppName
+$Version = [string]$Pg.AppVersion
+$Company = [string]$Pg.AppCompany
+
 Write-Host "==========================================================" -ForegroundColor Cyan
-Write-Host "  PhanLich GPLX v$Version — Build EXE & Windows Installer" -ForegroundColor Cyan
+Write-Host "  $AppName v$Version — Build EXE & Windows Installer" -ForegroundColor Cyan
 Write-Host "==========================================================" -ForegroundColor Cyan
 
 $DistDir = Join-Path $RootDir "dist"
@@ -25,7 +35,6 @@ dotnet publish src/PhanLich/PhanLich.csproj `
     -c Release `
     -r win-x64 `
     --self-contained true `
-    -p:Version=$Version `
     -p:PublishSingleFile=true `
     -p:IncludeNativeLibrariesForSelfExtract=true `
     -p:EnableCompressionInSingleFile=true `
@@ -41,51 +50,51 @@ if (-not (Test-Path $SingleExePath)) {
 Write-Host "`n[3/4] Tao bo cai dat Windows 1-Click (Desktop + Start Menu + Installed Apps)..." -ForegroundColor Yellow
 Copy-Item $SingleExePath -Destination (Join-Path $InstallerStageDir "PhanLich.exe") -Force
 
-$InstallPs1 = @'
-$ErrorActionPreference = "Stop"
-$AppName = "PhanLich GPLX"
-$Version = "1.0.0"
-$SourceDir = Split-Path -Parent $MyInvocation.MyCommand.Path
-$InstallDir = Join-Path $env:LOCALAPPDATA "Programs\PhanLich"
+$InstallPs1 = @"
+`$ErrorActionPreference = "Stop"
+`$AppName = "$AppName"
+`$Version = "$Version"
+`$SourceDir = Split-Path -Parent `$MyInvocation.MyCommand.Path
+`$InstallDir = Join-Path `$env:LOCALAPPDATA "Programs\PhanLich"
 
-Write-Host "Dang cai dat $AppName v$Version vao $InstallDir ..." -ForegroundColor Cyan
-New-Item -ItemType Directory -Path $InstallDir -Force | Out-Null
-Copy-Item (Join-Path $SourceDir "PhanLich.exe") -Destination (Join-Path $InstallDir "PhanLich.exe") -Force
+Write-Host "Dang cai dat `$AppName v`$Version vao `$InstallDir ..." -ForegroundColor Cyan
+New-Item -ItemType Directory -Path `$InstallDir -Force | Out-Null
+Copy-Item (Join-Path `$SourceDir "PhanLich.exe") -Destination (Join-Path `$InstallDir "PhanLich.exe") -Force
 
-$UninstallCmd = @"
+`$UninstallCmd = @"
 @echo off
-powershell -NoProfile -ExecutionPolicy Bypass -Command "Remove-Item -Recurse -Force '$InstallDir' -ErrorAction SilentlyContinue; Remove-Item '$env:USERPROFILE\Desktop\PhanLich GPLX.lnk' -Force -ErrorAction SilentlyContinue; Remove-Item '$env:APPDATA\Microsoft\Windows\Start Menu\Programs\PhanLich GPLX.lnk' -Force -ErrorAction SilentlyContinue; Remove-Item 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\PhanLichGPLX' -Recurse -Force -ErrorAction SilentlyContinue"
-echo Da go cai dat PhanLich GPLX.
+powershell -NoProfile -ExecutionPolicy Bypass -Command "Remove-Item -Recurse -Force '`$InstallDir' -ErrorAction SilentlyContinue; Remove-Item '`$env:USERPROFILE\Desktop\`$AppName.lnk' -Force -ErrorAction SilentlyContinue; Remove-Item '`$env:APPDATA\Microsoft\Windows\Start Menu\Programs\`$AppName.lnk' -Force -ErrorAction SilentlyContinue; Remove-Item 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\PhanLichGPLX' -Recurse -Force -ErrorAction SilentlyContinue"
+echo Da go cai dat `$AppName.
 pause
 "@
-Set-Content -Path (Join-Path $InstallDir "Uninstall-PhanLich.cmd") -Value $UninstallCmd -Encoding ASCII
+Set-Content -Path (Join-Path `$InstallDir "Uninstall-PhanLich.cmd") -Value `$UninstallCmd -Encoding UTF8
 
-$WshShell = New-Object -ComObject WScript.Shell
-foreach ($ShortcutPath in @(
-    (Join-Path ([Environment]::GetFolderPath("Desktop")) "PhanLich GPLX.lnk"),
-    (Join-Path ([Environment]::GetFolderPath("Programs")) "PhanLich GPLX.lnk")
+`$WshShell = New-Object -ComObject WScript.Shell
+foreach (`$ShortcutPath in @(
+    (Join-Path ([Environment]::GetFolderPath("Desktop")) "`$AppName.lnk"),
+    (Join-Path ([Environment]::GetFolderPath("Programs")) "`$AppName.lnk")
 )) {
-    $Shortcut = $WshShell.CreateShortcut($ShortcutPath)
-    $Shortcut.TargetPath = Join-Path $InstallDir "PhanLich.exe"
-    $Shortcut.WorkingDirectory = $InstallDir
-    $Shortcut.Description = "PhanLich GPLX v1.3.0"
-    $Shortcut.Save()
+    `$Shortcut = `$WshShell.CreateShortcut(`$ShortcutPath)
+    `$Shortcut.TargetPath = Join-Path `$InstallDir "PhanLich.exe"
+    `$Shortcut.WorkingDirectory = `$InstallDir
+    `$Shortcut.Description = "`$AppName v`$Version"
+    `$Shortcut.Save()
 }
 
-$RegPath = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\PhanLichGPLX"
-New-Item -Path $RegPath -Force | Out-Null
-Set-ItemProperty -Path $RegPath -Name "DisplayName" -Value "PhanLich GPLX"
-Set-ItemProperty -Path $RegPath -Name "DisplayVersion" -Value $Version
-Set-ItemProperty -Path $RegPath -Name "Publisher" -Value "GPLX Tools"
-Set-ItemProperty -Path $RegPath -Name "DisplayIcon" -Value (Join-Path $InstallDir "PhanLich.exe")
-Set-ItemProperty -Path $RegPath -Name "InstallLocation" -Value $InstallDir
-Set-ItemProperty -Path $RegPath -Name "UninstallString" -Value "`"$(Join-Path $InstallDir 'Uninstall-PhanLich.cmd')`""
-Set-ItemProperty -Path $RegPath -Name "NoModify" -Value 1 -Type DWord
-Set-ItemProperty -Path $RegPath -Name "NoRepair" -Value 1 -Type DWord
+`$RegPath = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\PhanLichGPLX"
+New-Item -Path `$RegPath -Force | Out-Null
+Set-ItemProperty -Path `$RegPath -Name "DisplayName" -Value `$AppName
+Set-ItemProperty -Path `$RegPath -Name "DisplayVersion" -Value `$Version
+Set-ItemProperty -Path `$RegPath -Name "Publisher" -Value "$Company"
+Set-ItemProperty -Path `$RegPath -Name "DisplayIcon" -Value (Join-Path `$InstallDir "PhanLich.exe")
+Set-ItemProperty -Path `$RegPath -Name "InstallLocation" -Value `$InstallDir
+Set-ItemProperty -Path `$RegPath -Name "UninstallString" -Value "```"`$(Join-Path `$InstallDir 'Uninstall-PhanLich.cmd')```""
+Set-ItemProperty -Path `$RegPath -Name "NoModify" -Value 1 -Type DWord
+Set-ItemProperty -Path `$RegPath -Name "NoRepair" -Value 1 -Type DWord
 
-Write-Host "Cai dat thanh cong PhanLich GPLX v$Version! Da tao shortcut tren Desktop va Start Menu." -ForegroundColor Green
-Start-Process (Join-Path $InstallDir "PhanLich.exe")
-'@
+Write-Host "Cai dat thanh cong `$AppName v`$Version! Da tao shortcut tren Desktop va Start Menu." -ForegroundColor Green
+Start-Process (Join-Path `$InstallDir "PhanLich.exe")
+"@
 Set-Content -Path (Join-Path $InstallerStageDir "Install-PhanLich.ps1") -Value $InstallPs1 -Encoding UTF8
 
 $InstallBat = "@echo off`r`npowershell -NoProfile -ExecutionPolicy Bypass -File `"%~dp0Install-PhanLich.ps1`"`r`n"
@@ -93,6 +102,10 @@ Set-Content -Path (Join-Path $InstallerStageDir "Install-PhanLich.cmd") -Value $
 
 $ZipPath = Join-Path $DistDir "PhanLich-v$Version-Installer.zip"
 Compress-Archive -Path "$InstallerStageDir\*" -DestinationPath $ZipPath -Force
+
+# Also create a clean Portable ZIP ready for GitHub Releases auto-updater
+$PortableZipPath = Join-Path $DistDir "PhanLich-v$Version-Portable.zip"
+Compress-Archive -Path "$PortableDir\*" -DestinationPath $PortableZipPath -Force
 
 Write-Host "`n[4/4] Kiem tra Inno Setup (ISCC.exe) de tao file Setup Wizard .exe..." -ForegroundColor Yellow
 $IsccCandidates = @(
@@ -110,17 +123,18 @@ foreach ($candidate in $IsccCandidates) {
 
 $IssScript = Join-Path $RootDir "installer\PhanLichSetup.iss"
 if ($IsccExe -and (Test-Path $IssScript)) {
-    & $IsccExe $IssScript
+    & $IsccExe "/DMyAppVersion=$Version" "/DMyAppName=$AppName" "/DMyAppPublisher=$Company" $IssScript
     Write-Host "  -> Da tao bo cai Setup Wizard: dist\PhanLich-Setup-v$Version.exe" -ForegroundColor Green
 } else {
-    Write-Host "  -> May chua cai Inno Setup 6 (tuy chon). Neu muon xuat file Setup Wizard .exe duy nhat, cai Inno Setup (winget install JRSoftware.InnoSetup) roi chay lai script nay." -ForegroundColor DarkYellow
+    Write-Host "  -> May chua cai Inno Setup 6 (tuy chon). Neu muon xuat file Setup Wizard .exe, cai Inno Setup (winget install JRSoftware.InnoSetup) roi chay lai script nay." -ForegroundColor DarkYellow
 }
 
 Write-Host "`n==========================================================" -ForegroundColor Green
-Write-Host "HOAN TAT DONG GOI PHIEN BAN v$Version!" -ForegroundColor Green
+Write-Host "HOAN TAT DONG GOI PHIEN BAN v$Version (doc tu app-metadata.props)!" -ForegroundColor Green
 Write-Host "1. File EXE chay ngay (Portable): $SingleExePath" -ForegroundColor White
-Write-Host "2. Goi Cai dat 1-Click (ZIP):     $ZipPath" -ForegroundColor White
+Write-Host "2. Goi Portable ZIP (GitHub Rel): $PortableZipPath" -ForegroundColor White
+Write-Host "3. Goi Cai dat 1-Click (ZIP):     $ZipPath" -ForegroundColor White
 if (Test-Path (Join-Path $DistDir "PhanLich-Setup-v$Version.exe")) {
-    Write-Host "3. File Setup Wizard (.exe):      $(Join-Path $DistDir "PhanLich-Setup-v$Version.exe")" -ForegroundColor White
+    Write-Host "4. File Setup Wizard (.exe):      $(Join-Path $DistDir "PhanLich-Setup-v$Version.exe")" -ForegroundColor White
 }
 Write-Host "==========================================================" -ForegroundColor Green

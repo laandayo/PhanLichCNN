@@ -76,9 +76,9 @@
             <DataGrid.Columns>
               <DataGridTextColumn Header="Biển số" Binding="{Binding BienSoXe}" Width="92"/>
               <DataGridTextColumn Header="Nhãn hiệu" Binding="{Binding NhanHieu}" Width="*"/>
-              <DataGridTextColumn Header="Hạng" Binding="{Binding HangXe}" Width="50"/>
+              <DataGridTextColumn Header="Hạng" Binding="{Binding HangXe}" Width="58"/>
               <DataGridTextColumn Header="Trạng thái" Binding="{Binding WindowStatusText}" Width="105"/>
-              <DataGridTextColumn Header="Số lịch" Binding="{Binding ActiveScheduleCount}" Width="54"/>
+              <DataGridTextColumn Header="Số lịch" Binding="{Binding ActiveScheduleCount}" Width="62"/>
               <DataGridCheckBoxColumn Header="Khóa" Binding="{Binding IsInSelectedCourse, Mode=OneWay}" ElementStyle="{StaticResource GridReadOnlyCheckBoxStyle}" Width="50"/>
             </DataGrid.Columns>
           </DataGrid>

@@ -67,15 +67,19 @@ public sealed class GplxDatabaseAdapter(DatabaseDiscoveryService discovery)
             WHERE kg.MaKH=@MaKH AND kg.TrangThai=1 AND kg.IsKhoaHocGiaoVien=1 AND gv.TrangThai=1
             ORDER BY gv.MaGV;
             """;
-        const string vehiclesSql = """
-            SELECT DISTINCT xe.BienSoXe, xe.NhanHieu, xe.LoaiXe, xe.HangXe, xe.MauXe, xe.TrangThai
+
+        await using var connection = SqlConnectionFactory.Create(settings);
+        await connection.OpenAsync(cancellationToken);
+
+        var hangExpr = await BuildXeTapHangSelectExpressionAsync(connection, "xe.", cancellationToken);
+        var vehiclesSql = $"""
+            SELECT DISTINCT xe.BienSoXe, xe.NhanHieu, xe.LoaiXe, {hangExpr} AS HangXeRaw, xe.MauXe, xe.TrangThai
             FROM dbo.KhoaHoc_XeTap kx
             JOIN dbo.XeTap xe ON xe.BienSoXe=kx.BienSoXe
             WHERE kx.MaKH=@MaKH AND kx.TrangThai=1 AND kx.IsKhoaHocXeTap=1 AND xe.TrangThai=1
             ORDER BY xe.BienSoXe;
             """;
-        await using var connection = SqlConnectionFactory.Create(settings);
-        await connection.OpenAsync(cancellationToken);
+
         var teachers = new List<Teacher>();
         await using (var command = new SqlCommand(teachersSql, connection))
         {
@@ -90,7 +94,17 @@ public sealed class GplxDatabaseAdapter(DatabaseDiscoveryService discovery)
             command.Parameters.Add("@MaKH", SqlDbType.VarChar, 13).Value = courseId;
             await using var reader = await command.ExecuteReaderAsync(cancellationToken);
             while (await reader.ReadAsync(cancellationToken))
-                vehicles.Add(new TrainingVehicle(reader.GetString(0), reader.IsDBNull(1) ? null : reader.GetString(1), reader.IsDBNull(2) ? null : reader.GetString(2), reader.IsDBNull(3) ? null : reader.GetString(3), reader.IsDBNull(4) ? null : reader.GetString(4), reader.GetBoolean(5)));
+            {
+                var rawHang = reader.IsDBNull(3) ? null : reader.GetString(3).Trim();
+                vehicles.Add(new TrainingVehicle(
+                    BienSoXe: reader.GetString(0),
+                    NhanHieu: reader.IsDBNull(1) ? null : reader.GetString(1),
+                    LoaiXe: reader.IsDBNull(2) ? null : reader.GetString(2),
+                    HangXe: VietnamLicenseClassConverter.ConvertOldToNew2025(rawHang),
+                    MauXe: reader.IsDBNull(4) ? null : reader.GetString(4),
+                    TrangThai: reader.GetBoolean(5),
+                    HangXeGoc: string.IsNullOrWhiteSpace(rawHang) ? null : rawHang));
+            }
         }
         return (teachers, vehicles);
     }
@@ -105,14 +119,18 @@ public sealed class GplxDatabaseAdapter(DatabaseDiscoveryService discovery)
             WHERE TrangThai = 1
             ORDER BY MaGV;
             """;
-        const string vehiclesSql = """
-            SELECT BienSoXe, NhanHieu, LoaiXe, HangXe, MauXe, TrangThai
+
+        await using var connection = SqlConnectionFactory.Create(settings);
+        await connection.OpenAsync(cancellationToken);
+
+        var hangExpr = await BuildXeTapHangSelectExpressionAsync(connection, string.Empty, cancellationToken);
+        var vehiclesSql = $"""
+            SELECT BienSoXe, NhanHieu, LoaiXe, {hangExpr} AS HangXeRaw, MauXe, TrangThai
             FROM dbo.XeTap
             WHERE TrangThai = 1
             ORDER BY BienSoXe;
             """;
-        await using var connection = SqlConnectionFactory.Create(settings);
-        await connection.OpenAsync(cancellationToken);
+
         var teachers = new List<Teacher>();
         await using (var command = new SqlCommand(teachersSql, connection))
         await using (var reader = await command.ExecuteReaderAsync(cancellationToken))
@@ -125,9 +143,51 @@ public sealed class GplxDatabaseAdapter(DatabaseDiscoveryService discovery)
         await using (var reader = await command.ExecuteReaderAsync(cancellationToken))
         {
             while (await reader.ReadAsync(cancellationToken))
-                vehicles.Add(new TrainingVehicle(reader.GetString(0), reader.IsDBNull(1) ? null : reader.GetString(1), reader.IsDBNull(2) ? null : reader.GetString(2), reader.IsDBNull(3) ? null : reader.GetString(3), reader.IsDBNull(4) ? null : reader.GetString(4), reader.GetBoolean(5)));
+            {
+                var rawHang = reader.IsDBNull(3) ? null : reader.GetString(3).Trim();
+                vehicles.Add(new TrainingVehicle(
+                    BienSoXe: reader.GetString(0),
+                    NhanHieu: reader.IsDBNull(1) ? null : reader.GetString(1),
+                    LoaiXe: reader.IsDBNull(2) ? null : reader.GetString(2),
+                    HangXe: VietnamLicenseClassConverter.ConvertOldToNew2025(rawHang),
+                    MauXe: reader.IsDBNull(4) ? null : reader.GetString(4),
+                    TrangThai: reader.GetBoolean(5),
+                    HangXeGoc: string.IsNullOrWhiteSpace(rawHang) ? null : rawHang));
+            }
         }
         return (teachers, vehicles);
+    }
+
+    public static async Task<string> BuildXeTapHangSelectExpressionAsync(SqlConnection connection, string aliasPrefix, CancellationToken ct)
+    {
+        const string colSql = """
+            SELECT c.name
+            FROM sys.tables t
+            JOIN sys.schemas s ON s.schema_id = t.schema_id
+            JOIN sys.columns c ON c.object_id = t.object_id
+            WHERE s.name = N'dbo' AND t.name = N'XeTap';
+            """;
+        var cols = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        await using (var cmd = new SqlCommand(colSql, connection))
+        await using (var reader = await cmd.ExecuteReaderAsync(ct))
+        {
+            while (await reader.ReadAsync(ct))
+                cols.Add(reader.GetString(0));
+        }
+
+        var parts = new List<string>();
+        foreach (var candidate in new[] { "HangGPLXXe", "HangGPLX", "HangXe" })
+        {
+            if (cols.Contains(candidate))
+                parts.Add($"NULLIF(LTRIM(RTRIM({aliasPrefix}[{candidate}])), N'')");
+        }
+
+        return parts.Count switch
+        {
+            0 => "CAST(NULL AS nvarchar(20))",
+            1 => parts[0],
+            _ => $"COALESCE({string.Join(", ", parts)})"
+        };
     }
 
     public async Task<IReadOnlyList<TrainingSubject>> LoadSubjectsAsync(

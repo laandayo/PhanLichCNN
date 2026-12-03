@@ -4,6 +4,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using PhanLich.Database;
+using PhanLich.Services;
 using PhanLich.Settings;
 using PhanLich.Themes;
 using PhanLich.ViewModels;
@@ -13,6 +14,8 @@ namespace PhanLich.Views.Pages;
 public partial class SettingsConnectionPage : UserControl
 {
     private readonly AppShellController _shell;
+    private GitHubUpdateCheckResult? _latestUpdateCheck;
+    private bool _isUpdating;
     private bool _syncingUi;
 
     public SettingsConnectionPage(AppShellController shell)
@@ -20,6 +23,12 @@ public partial class SettingsConnectionPage : UserControl
         InitializeComponent();
         _shell = shell;
         _shell.StateChanged += RefreshFromShell;
+
+        AppVersionBadge.Text = AppMetadata.VersionTag;
+        AboutAppTitleText.Text = AppMetadata.AboutHeader;
+        AboutAppDescText.Text = AppMetadata.Description;
+        GitHubRepoText.Text = $"GitHub Repo: {AppMetadata.GitHubRepoUrl}";
+
         LoadControlsFromSettings(includeConnectionFields: true);
         RefreshFromShell();
     }
@@ -63,9 +72,12 @@ public partial class SettingsConnectionPage : UserControl
         _syncingUi = true;
         try
         {
-            var idle = _shell.IsIdle;
+            var idle = _shell.IsIdle && !_isUpdating;
             TestConnBtn.IsEnabled = idle;
             DiscoverBtn.IsEnabled = idle;
+            CheckUpdateBtn.IsEnabled = idle;
+            ApplyUpdateBtn.IsEnabled = idle && _latestUpdateCheck?.IsUpdateAvailable == true;
+
             ConnStatusText.Text = _shell.ConnectionBanner;
             CompatStatusText.Text = _shell.CompatibilityBanner;
             CapabilityListBox.ItemsSource = _shell.CapabilityLines;
@@ -130,6 +142,126 @@ public partial class SettingsConnectionPage : UserControl
         if (ok && !wasReadyBefore)
             _shell.RequestNavigate(AppPageId.Overview);
     }
+
+    private async void CheckUpdate_Click(object sender, RoutedEventArgs e)
+    {
+        if (_isUpdating) return;
+        try
+        {
+            _isUpdating = true;
+            UpdateProgressBar.Visibility = Visibility.Visible;
+            UpdateProgressBar.IsIndeterminate = true;
+            UpdateStatusText.Text = $"Đang kiểm tra Release mới nhất trên {AppMetadata.GitHubOwner}/{AppMetadata.GitHubRepo}…";
+            _shell.SetBusy(true, UpdateStatusText.Text);
+
+            var result = await _shell.UpdateService.CheckForUpdateAsync();
+            _latestUpdateCheck = result;
+
+            UpdateStatusText.Text = result.StatusSummary;
+            _shell.SetFooter(result.StatusSummary);
+
+            if (result.IsUpdateAvailable)
+            {
+                ApplyUpdateBtn.Content = result.PreferredAsset is not null
+                    ? $"⬇️ Tải về & Cập nhật lên v{result.LatestVersion}"
+                    : $"🌐 Mở trang tải v{result.LatestVersion}";
+                ApplyUpdateBtn.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                ApplyUpdateBtn.Visibility = Visibility.Collapsed;
+            }
+
+            if (!string.IsNullOrWhiteSpace(result.ReleaseNotes))
+            {
+                UpdateReleaseNotesBox.Text = $"[{result.ReleaseTitle}]\n{result.ReleaseNotes}";
+                UpdateReleaseNotesBox.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                UpdateReleaseNotesBox.Visibility = Visibility.Collapsed;
+            }
+        }
+        catch (Exception ex)
+        {
+            UpdateStatusText.Text = $"Không kiểm tra được bản cập nhật: {ex.Message}";
+            _shell.ReportError("Kiểm tra Update từ GitHub thất bại", ex);
+        }
+        finally
+        {
+            _isUpdating = false;
+            UpdateProgressBar.IsIndeterminate = false;
+            UpdateProgressBar.Visibility = Visibility.Collapsed;
+            _shell.SetBusy(false);
+            RefreshFromShell();
+        }
+    }
+
+    private async void ApplyUpdate_Click(object sender, RoutedEventArgs e)
+    {
+        if (_isUpdating || _latestUpdateCheck is not { IsUpdateAvailable: true } check)
+            return;
+
+        if (check.PreferredAsset is null)
+        {
+            OpenPathSafely(check.ReleaseHtmlUrl);
+            return;
+        }
+
+        var confirm = MessageBox.Show(
+            Window.GetWindow(this)!,
+            $"Bạn có muốn tải gói cập nhật '{check.PreferredAsset.Name}' ({check.PreferredAsset.FormattedSize}) và nâng cấp phần mềm lên phiên bản v{check.LatestVersion} ngay bây giờ không?\n\n(Phần mềm sẽ tự động đóng lại, cập nhật và mở lên phiên bản mới; file settings.json của bạn được giữ nguyên).",
+            $"Cập nhật {AppMetadata.AppName} → v{check.LatestVersion}",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Question);
+
+        if (confirm != MessageBoxResult.Yes)
+            return;
+
+        try
+        {
+            _isUpdating = true;
+            UpdateProgressBar.Visibility = Visibility.Visible;
+            UpdateProgressBar.IsIndeterminate = false;
+            UpdateProgressBar.Value = 0;
+            _shell.SetBusy(true, $"Đang bắt đầu tải gói cập nhật v{check.LatestVersion}…");
+            _shell.ReportProgress(0);
+
+            var progress = new Progress<UpdateDownloadProgress>(p =>
+            {
+                UpdateStatusText.Text = p.StatusText;
+                if (p.Percentage is double pct)
+                {
+                    UpdateProgressBar.IsIndeterminate = false;
+                    UpdateProgressBar.Value = pct;
+                    _shell.ReportProgress(pct, p.StatusText);
+                }
+                else
+                {
+                    UpdateProgressBar.IsIndeterminate = true;
+                    _shell.ReportProgress(null, p.StatusText);
+                }
+            });
+
+            await _shell.UpdateService.DownloadAndLaunchUpdateAsync(check, progress);
+
+            // Exit cleanly so the out-of-process updater / Setup Wizard can overwrite the binary and relaunch
+            Application.Current.Shutdown();
+        }
+        catch (Exception ex)
+        {
+            _isUpdating = false;
+            UpdateProgressBar.IsIndeterminate = false;
+            UpdateProgressBar.Visibility = Visibility.Collapsed;
+            _shell.SetBusy(false);
+            UpdateStatusText.Text = $"Cập nhật thất bại: {ex.Message}";
+            _shell.ReportError("Không thể tải hoặc áp dụng bản cập nhật", ex);
+            RefreshFromShell();
+        }
+    }
+
+    private void OpenGitHubReleases_Click(object sender, RoutedEventArgs e) =>
+        OpenPathSafely(_latestUpdateCheck?.ReleaseHtmlUrl ?? AppMetadata.GitHubReleasesPageUrl);
 
     private void ThemeModeBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {

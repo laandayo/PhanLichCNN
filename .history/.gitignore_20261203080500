@@ -1,0 +1,9 @@
+# Ignore specific files
+.env
+
+# Ignore all files with a specific extension
+*.log
+
+# Ignore entire folders
+# node_modules/
+# dist/

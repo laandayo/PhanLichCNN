@@ -751,21 +751,25 @@ public sealed class GplxScheduleRepository : IScheduleRepository
 
     private static async Task PopulateVehiclesAsync(SqlConnection connection, IReadOnlyList<string> plates, ValidationSnapshot snapshot, CancellationToken cancellationToken)
     {
+        if (plates.Count == 0) return;
+        var hangExpr = await GplxDatabaseAdapter.BuildXeTapHangSelectExpressionAsync(connection, string.Empty, cancellationToken);
         await ForEachChunk(plates, async chunk =>
         {
-            var sql = "SELECT BienSoXe, NhanHieu, LoaiXe, HangXe, MauXe, TrangThai FROM dbo.XeTap WHERE BienSoXe IN (" + ParameterList(chunk.Count, "x") + ");";
+            var sql = $"SELECT BienSoXe, NhanHieu, LoaiXe, {hangExpr} AS HangXeRaw, MauXe, TrangThai FROM dbo.XeTap WHERE BienSoXe IN (" + ParameterList(chunk.Count, "x") + ");";
             await using var command = new SqlCommand(sql, connection);
             AddValues(command, chunk, "x", SqlDbType.VarChar, 10);
             await using var reader = await command.ExecuteReaderAsync(cancellationToken);
             while (await reader.ReadAsync(cancellationToken))
             {
+                var rawHang = ReadString(reader, 3);
                 snapshot.Vehicles[reader.GetString(0)] = new TrainingVehicle(
                     reader.GetString(0),
                     ReadString(reader, 1),
                     ReadString(reader, 2),
-                    ReadString(reader, 3),
+                    VietnamLicenseClassConverter.ConvertOldToNew2025(rawHang),
                     ReadString(reader, 4),
-                    !reader.IsDBNull(5) && reader.GetBoolean(5));
+                    !reader.IsDBNull(5) && reader.GetBoolean(5),
+                    rawHang);
             }
         });
     }

@@ -10,7 +10,14 @@ public sealed record Teacher(string MaGV, string DisplayName, string? LoaiHinhDa
     public string DisplayLabel => string.IsNullOrWhiteSpace(DisplayName) ? MaGV : $"{MaGV} - {DisplayName}";
 }
 
-public sealed record TrainingVehicle(string BienSoXe, string? NhanHieu = null, string? LoaiXe = null, string? HangXe = null, string? MauXe = null, bool TrangThai = true)
+public sealed record TrainingVehicle(
+    string BienSoXe,
+    string? NhanHieu = null,
+    string? LoaiXe = null,
+    string? HangXe = null,
+    string? MauXe = null,
+    bool TrangThai = true,
+    string? HangXeGoc = null)
 {
     public string DisplayLabel
     {
