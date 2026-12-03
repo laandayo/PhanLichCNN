@@ -29,17 +29,19 @@ public static class VietnamLicenseClassConverter
         return clean switch
         {
             // Nhóm mô tô
-            "A1" => "A1",
-            "A2" => "A",
+            "A1" => "A1m",
+            "A2" => "Am",
             "A3" => "B1",
             "A4" => "B",
 
             // Nhóm ô tô con & tải nhẹ đến 3.500 kg (B11 số tự động cũ, B1/B12 số sàn cũ, B2 cũ -> Hạng B mới)
-            "B11" or "B1" or "B12" or "B2" or "B01" or "B02" or "B" => "B",
+            "B1" or "B12" or "B2" or "B02" or "B" => "B",
+
+            "B11" or "B01" => "B.01",
 
             // Nhóm ô tô tải
             "C1" => "C1",
-            "C" => "C",
+            "C" => "Cm",
 
             // Nhóm ô tô chở người (D cũ 10-30 chỗ -> D2 mới đến 29 chỗ; E cũ >30 chỗ -> D mới trên 29 chỗ)
             "D1" => "D1",
