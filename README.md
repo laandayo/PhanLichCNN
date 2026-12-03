@@ -1,4 +1,4 @@
-# PhanLich GPLX v2.0.0 — Quản lý Khóa học & Phân lịch Xe tập, Giáo viên
+# PhanLich GPLX v2.2.1 — Quản lý Khóa học & Phân lịch Xe tập, Giáo viên
 
 Ứng dụng desktop Windows (**WPF / .NET 8**) kết nối trực tiếp tới SQL Server của phần mềm đào tạo GPLX, tích hợp giao diện hiện đại (**Light / Dark Mode**, thanh điều hướng thu gọn, thanh cuộn tùy biến, biểu đồ **Calendar trực quan** và bộ lọc đóng/mở gọn).
 

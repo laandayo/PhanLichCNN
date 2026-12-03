@@ -2,7 +2,7 @@
   #define MyAppName "Phần Mềm Support GPLX"
 #endif
 #ifndef MyAppVersion
-  #define MyAppVersion "2.1.1"
+  #define MyAppVersion "2.2.1"
 #endif
 #ifndef MyAppPublisher
   #define MyAppPublisher "GPLX Tools"
