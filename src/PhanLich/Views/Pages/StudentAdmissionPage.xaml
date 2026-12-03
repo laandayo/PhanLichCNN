@@ -1,0 +1,380 @@
+<UserControl x:Class="PhanLich.Views.Pages.StudentAdmissionPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Grid>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="*"/>
+    </Grid.RowDefinitions>
+
+    <!-- Row 0: Step 1 (Choose Course &amp; Class) + Step 2 (Import Excel/CSV &amp; Default Issue Date / Province Rules) -->
+    <Expander Grid.Row="0" Style="{StaticResource CardExpanderStyle}" IsExpanded="True" Margin="0,0,0,8">
+      <Expander.Header>
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+          <TextBlock Text="🪪 Thu nhận Hồ sơ Học viên hàng loạt từ Excel / CSV (Tự quy đổi ĐVHC 2 cấp)" FontWeight="Bold" FontSize="13"/>
+          <TextBlock x:Name="ActiveCourseHint" Text="Khóa đang chọn: (Chưa chọn)" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" Margin="14,0,0,0"/>
+        </StackPanel>
+      </Expander.Header>
+
+      <StackPanel>
+        <Grid Margin="0,0,0,8">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="1.05*"/>
+            <ColumnDefinition Width="10"/>
+            <ColumnDefinition Width="1.35*"/>
+          </Grid.ColumnDefinitions>
+
+          <!-- Step 1: Select Target Course &amp; License/Training Class -->
+          <Border Grid.Column="0" Style="{StaticResource SubtlePanelStyle}" Padding="10,8">
+            <StackPanel>
+              <TextBlock Text="BƯỚC 1: CHỌN KHÓA HỌC CẦN THU NHẬN HỒ SƠ" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}" Margin="0,0,0,5"/>
+
+              <WrapPanel VerticalAlignment="Center">
+                <TextBox x:Name="PageCourseSearchBox" Width="92" ToolTip="Lọc nhanh mã hoặc tên khóa học (VD: C1K161, BK234)" TextChanged="PageCourseSearchBox_TextChanged"/>
+                <ComboBox x:Name="PageCourseBox" Width="235" DisplayMemberPath="DisplayName" SelectionChanged="PageCourseBox_SelectionChanged"/>
+                <Button x:Name="ReloadCourseBtn" Content="🔄 Tải lại Khóa" Padding="8,4" ToolTip="Tải lại sĩ số, Số hồ sơ tiếp theo và danh mục DM_DVHC từ SQL Server" Click="ReloadCourse_Click"/>
+              </WrapPanel>
+
+              <WrapPanel VerticalAlignment="Center" Margin="0,6,0,0">
+                <TextBlock Text="Hạng GPLX:" FontWeight="SemiBold" VerticalAlignment="Center" Margin="2,0,5,0"/>
+                <ComboBox x:Name="HangGplxBox" Width="88" IsEditable="True" ToolTip="Hạng GPLX của khóa học (tự lấy theo khóa học)" LostFocus="ClassBoxes_LostFocus" SelectionChanged="HangGplxBox_SelectionChanged"/>
+
+                <TextBlock Text="Hệ ĐT:" FontWeight="SemiBold" VerticalAlignment="Center" Margin="10,0,5,0"/>
+                <ComboBox x:Name="HangDaoTaoBox" Width="88" IsEditable="True" ToolTip="Hệ đào tạo của khóa học (tự lấy theo khóa học)" LostFocus="ClassBoxes_LostFocus" SelectionChanged="HangDaoTaoBox_SelectionChanged"/>
+              </WrapPanel>
+
+              <TextBlock x:Name="CourseMetaInfoText"
+                         Text="Hãy kết nối SQL Server và chọn Khóa học trước khi nạp file Excel hồ sơ."
+                         FontSize="11.5"
+                         Foreground="{DynamicResource TextSecondaryBrush}"
+                         Margin="2,5,0,0"
+                         TextTrimming="CharacterEllipsis"/>
+            </StackPanel>
+          </Border>
+
+          <!-- Step 2: Import Excel/CSV &amp; Missing-Field Defaults (NgayCap = Today, NoiCap) -->
+          <Border Grid.Column="2" Style="{StaticResource SubtlePanelStyle}" Padding="10,8">
+            <StackPanel>
+              <TextBlock Text="BƯỚC 2: NẠP FILE EXCEL / CSV HỒ SƠ &amp; THIẾT LẬP MẶC ĐỊNH CHO TRƯỜNG THIẾU" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}" Margin="0,0,0,5"/>
+
+              <DockPanel>
+                <Button DockPanel.Dock="Left"
+                        x:Name="ImportExcelBtn"
+                        Style="{StaticResource PrimaryButtonStyle}"
+                        Content="📂 Chọn File Hồ sơ (.xlsx / .csv)"
+                        Click="ImportExcel_Click"/>
+
+                <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center">
+                  <Button x:Name="SwitchSheetBtn" Content="📑 Đổi Sheet" Padding="8,4" Visibility="Collapsed" Click="SwitchSheet_Click"/>
+                  <Button x:Name="ClearFileBtn" Content="🧹 Xóa nháp" Padding="8,4" Click="ClearFile_Click"/>
+                </WrapPanel>
+
+                <StackPanel VerticalAlignment="Center" Margin="8,0,6,0">
+                  <TextBlock x:Name="FileBadgeText" Text="Chưa chọn file Excel / CSV hồ sơ học viên" FontWeight="SemiBold" FontSize="12" TextTrimming="CharacterEllipsis"/>
+                  <TextBlock Text="Hỗ trợ tách cột 'Họ đệm' + 'Tên' hoặc 'Họ và tên' · Tự quy đổi 'Phường …, Quảng Trị' sang mã DM_DVHC" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" TextTrimming="CharacterEllipsis"/>
+                </StackPanel>
+              </DockPanel>
+
+              <WrapPanel VerticalAlignment="Center" Margin="0,6,0,0">
+                <TextBlock Text="Ngày cấp CCCD mặc định:" FontWeight="SemiBold" VerticalAlignment="Center" Margin="2,0,5,0"/>
+                <TextBox x:Name="DefaultNgayCapBox"
+                         Width="98"
+                         ToolTip="Mặc định lấy ngày hiện tại của máy tính (dd/MM/yyyy) khi file Excel không có cột Ngày cấp"
+                         LostFocus="DefaultNgayCapBox_LostFocus"/>
+                <Button x:Name="ApplyNgayCapAllBtn"
+                        Content="Áp cho cả bảng"
+                        Padding="7,3"
+                        ToolTip="Ghi đè Ngày cấp mặc định này cho toàn bộ dòng trong bảng nháp"
+                        Click="ApplyNgayCapAll_Click"/>
+
+                <CheckBox x:Name="AutoNoiCapCheck"
+                          Content="Nơi cấp tự lấy theo Tỉnh ĐVHC"
+                          IsChecked="True"
+                          FontWeight="SemiBold"
+                          Margin="12,0,6,0"
+                          ToolTip="Tự điền mã Tỉnh nơi cấp CCCD khớp với Tỉnh thường trú của học viên (nếu bỏ tích sẽ dùng cố định Tỉnh chọn bên cạnh)"
+                          Checked="RuleCheck_Changed"
+                          Unchecked="RuleCheck_Changed"/>
+
+                <ComboBox x:Name="DefaultNoiCapBox"
+                          Width="150"
+                          DisplayMemberPath="DisplayLabel"
+                          ToolTip="Tỉnh / Nơi cấp CCCD mặc định hoặc dự phòng (VD: 44 - Quảng Trị)"
+                          SelectionChanged="DefaultNoiCapBox_SelectionChanged"/>
+              </WrapPanel>
+            </StackPanel>
+          </Border>
+        </Grid>
+
+        <!-- Normalization &amp; Sequencing Checkboxes -->
+        <WrapPanel VerticalAlignment="Center">
+          <CheckBox x:Name="AutoGenderCccdCheck"
+                    Content="Tự chuẩn hóa Giới tính Nam/Nữ theo số thứ 4 của CCCD 12 số (khắc phục lỗi file Excel ghi toàn 'Nam')"
+                    IsChecked="True"
+                    FontWeight="SemiBold"
+                    Margin="4,2,18,2"
+                    Checked="RuleCheck_Changed"
+                    Unchecked="RuleCheck_Changed"/>
+
+          <CheckBox x:Name="UppercaseNameCheck"
+                    Content="Tự viết IN HOA Họ và tên"
+                    IsChecked="True"
+                    FontWeight="SemiBold"
+                    Margin="4,2,18,2"
+                    Checked="RuleCheck_Changed"
+                    Unchecked="RuleCheck_Changed"/>
+
+          <CheckBox x:Name="AutoReseqSoHoSoCheck"
+                    Content="Tự đánh lại Số hồ sơ (001, 002…) tuần tự theo thứ tự đang Sắp xếp"
+                    IsChecked="True"
+                    FontWeight="SemiBold"
+                    Margin="4,2,8,2"
+                    Checked="RuleCheck_Changed"
+                    Unchecked="RuleCheck_Changed"/>
+        </WrapPanel>
+      </StackPanel>
+    </Expander>
+
+    <!-- Row 1: View Switcher, Sort, Filter, Selection &amp; Commit Action Bar -->
+    <Border Grid.Row="1" Style="{StaticResource CardBorderStyle}" Margin="0,0,0,8" Padding="12,8">
+      <StackPanel>
+        <DockPanel>
+          <!-- Primary Commit Action -->
+          <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center">
+            <Button x:Name="WriteAdmissionsBtn"
+                    Style="{StaticResource SuccessButtonStyle}"
+                    Content="💾 Xác nhận Nhập vào Khóa học (0 HV)"
+                    Padding="14,7"
+                    Click="WriteAdmissions_Click"/>
+          </WrapPanel>
+
+          <WrapPanel VerticalAlignment="Center">
+            <!-- View Mode Segmented Pills -->
+            <Border Style="{StaticResource SubtlePanelStyle}" Padding="2" Margin="0,0,10,0">
+              <StackPanel Orientation="Horizontal">
+                <RadioButton x:Name="TabPreviewRadio"
+                             GroupName="AdmissionViewTabs"
+                             Style="{StaticResource SegmentRadioStyle}"
+                             Content="📋 Xem trước Hồ sơ nháp (0)"
+                             IsChecked="True"
+                             Checked="ViewTab_Checked"/>
+                <RadioButton x:Name="TabExistingRadio"
+                             GroupName="AdmissionViewTabs"
+                             Style="{StaticResource SegmentRadioStyle}"
+                             Content="👥 Đã có trong Khóa (0)"
+                             Checked="ViewTab_Checked"/>
+              </StackPanel>
+            </Border>
+
+            <TextBlock Text="Sắp xếp:" VerticalAlignment="Center" FontWeight="SemiBold" Margin="2,4,4,4"/>
+            <ComboBox x:Name="SortModeBox" Width="210" SelectedIndex="0" SelectionChanged="SortModeBox_SelectionChanged">
+              <ComboBoxItem Content="Thứ tự gốc trong file Excel" Tag="EXCEL"/>
+              <ComboBoxItem Content="Tên chính A → Z (chuẩn tiếng Việt)" Tag="NAME_ASC"/>
+              <ComboBoxItem Content="Tên chính Z → A" Tag="NAME_DESC"/>
+              <ComboBoxItem Content="Ngày sinh (tăng dần)" Tag="DOB_ASC"/>
+              <ComboBoxItem Content="Ưu tiên dòng Lỗi / Chưa khớp ĐVHC" Tag="ERR_FIRST"/>
+              <ComboBoxItem Content="Theo Tỉnh &amp; Xã/Phường ĐVHC" Tag="PROVINCE"/>
+            </ComboBox>
+
+            <Button x:Name="ReseqSoHoSoBtn"
+                    Content="🔢 Đánh lại Số HS"
+                    Padding="8,5"
+                    ToolTip="Đánh lại toàn bộ Số hồ sơ tuần tự từ số nhỏ nhất còn trống của khóa học theo thứ tự đang hiển thị"
+                    Click="ReseqSoHoSo_Click"/>
+
+            <TextBlock Text="Lọc:" VerticalAlignment="Center" FontWeight="SemiBold" Margin="8,4,4,4"/>
+            <ComboBox x:Name="FilterStatusBox" Width="185" SelectedIndex="0" SelectionChanged="Filter_Changed">
+              <ComboBoxItem Content="Tất cả dòng hồ sơ" Tag="ALL"/>
+              <ComboBoxItem Content="✔ Tất cả Hợp lệ (Sẵn sàng nhập)" Tag="READY_ALL"/>
+              <ComboBoxItem Content="⚠ Có lưu ý tự chuẩn hóa (Giới tính / ĐVHC)" Tag="NOTE_ONLY"/>
+              <ComboBoxItem Content="✖ Cần sửa lỗi (Trùng CCCD / Thiếu ĐVHC)" Tag="ERROR_ONLY"/>
+              <ComboBoxItem Content="📍 Chưa khớp mã ĐVHC 2 cấp" Tag="UNMATCHED_DVHC"/>
+            </ComboBox>
+
+            <TextBlock Text="Tìm:" VerticalAlignment="Center" Margin="8,4,4,4"/>
+            <TextBox x:Name="SearchBox" Width="150" ToolTip="Tìm nhanh theo Họ tên, CCCD, Số hồ sơ hoặc Địa chỉ" TextChanged="SearchBox_TextChanged"/>
+
+            <Button x:Name="SelectValidBtn" Content="☑ Chọn Hợp lệ" Padding="8,5" Click="SelectValid_Click"/>
+            <Button x:Name="SelectFilteredBtn" Content="☑ Chọn Đang lọc" Padding="8,5" Click="SelectFiltered_Click"/>
+            <Button x:Name="UnselectAllBtn" Content="☐ Bỏ chọn" Padding="8,5" Click="UnselectAll_Click"/>
+          </WrapPanel>
+        </DockPanel>
+
+        <Border Style="{StaticResource SubtlePanelStyle}" Margin="2,6,2,0" Padding="10,6">
+          <DockPanel>
+            <TextBlock DockPanel.Dock="Right"
+                       x:Name="SummaryCountersText"
+                       Text="Tổng file: 0 · Hợp lệ: 0 · Lỗi: 0 · Chọn nhập: 0"
+                       FontWeight="Bold"
+                       FontSize="12"
+                       Foreground="{DynamicResource AccentBrush}"
+                       Margin="12,0,0,0"/>
+            <TextBlock x:Name="StatusBannerText"
+                       Text="Bước 1: Chọn Khóa học cần thu nhận hồ sơ, sau đó nạp file Excel / CSV danh sách người học."
+                       FontSize="12"
+                       Foreground="{DynamicResource TextSecondaryBrush}"
+                       TextTrimming="CharacterEllipsis"/>
+          </DockPanel>
+        </Border>
+      </StackPanel>
+    </Border>
+
+    <!-- Row 2: Main DataGrids (Preview Draft Grid &amp; Existing Course Students Grid) -->
+    <Grid Grid.Row="2">
+      <!-- Tab 1: Interactive Admission Preview DataGrid -->
+      <DataGrid x:Name="PreviewGrid"
+                AutoGenerateColumns="False"
+                CanUserAddRows="False"
+                CanUserDeleteRows="False"
+                CanUserSortColumns="True"
+                SelectionMode="Single"
+                PreviewMouseRightButtonDown="Grid_PreviewMouseRightButtonDown">
+        <DataGrid.ContextMenu>
+          <ContextMenu>
+            <MenuItem Header="📍 Chọn / Đổi Đơn vị hành chính 2 cấp (DM_DVHC)…" Click="CtxPickDvhc_Click"/>
+            <MenuItem Header="⚧ Đổi nhanh Giới tính (Nam ↔ Nữ)" Click="CtxToggleGender_Click"/>
+            <Separator/>
+            <MenuItem Header="📋 Copy Số CCCD / CMND" Click="CtxCopyCccd_Click"/>
+            <MenuItem Header="📋 Copy Họ và tên" Click="CtxCopyName_Click"/>
+            <Separator/>
+            <MenuItem Header="🗑️ Loại bỏ dòng này khỏi bảng xem trước" Click="CtxRemoveRow_Click"/>
+          </ContextMenu>
+        </DataGrid.ContextMenu>
+
+        <DataGrid.RowStyle>
+          <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
+            <Style.Triggers>
+              <DataTrigger Binding="{Binding StatusCode}" Value="ERROR">
+                <Setter Property="Background" Value="{DynamicResource DangerSubtleBrush}"/>
+              </DataTrigger>
+              <DataTrigger Binding="{Binding StatusCode}" Value="NOTE">
+                <Setter Property="Background" Value="{DynamicResource WarningSubtleBrush}"/>
+              </DataTrigger>
+            </Style.Triggers>
+          </Style>
+        </DataGrid.RowStyle>
+
+        <DataGrid.Columns>
+          <DataGridTemplateColumn Header="Nhập" Width="54" SortMemberPath="IsSelectedToImport">
+            <DataGridTemplateColumn.CellTemplate>
+              <DataTemplate>
+                <CheckBox Style="{StaticResource GridCheckBoxStyle}"
+                          IsChecked="{Binding IsSelectedToImport, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+              </DataTemplate>
+            </DataGridTemplateColumn.CellTemplate>
+          </DataGridTemplateColumn>
+
+          <DataGridTextColumn Header="STT" Binding="{Binding Stt}" IsReadOnly="True" Width="50"/>
+
+          <DataGridTextColumn Header="Số HS ✎"
+                              Binding="{Binding SoHoSo, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                              Width="74"/>
+
+          <DataGridTextColumn Header="Trạng thái" Binding="{Binding StatusBadge}" IsReadOnly="True" Width="130"/>
+
+          <DataGridTextColumn Header="Họ và tên ✎"
+                              Binding="{Binding HoVaTen, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                              Width="185"/>
+
+          <DataGridTextColumn Header="Ngày sinh ✎"
+                              Binding="{Binding NgaySinhInput, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                              Width="98"/>
+
+          <DataGridTemplateColumn Header="Giới tính ✎" Width="88" SortMemberPath="GioiTinhDisplay">
+            <DataGridTemplateColumn.CellTemplate>
+              <DataTemplate>
+                <TextBlock Text="{Binding GioiTinhDisplay}" VerticalAlignment="Center" HorizontalAlignment="Center" FontWeight="SemiBold"/>
+              </DataTemplate>
+            </DataGridTemplateColumn.CellTemplate>
+            <DataGridTemplateColumn.CellEditingTemplate>
+              <DataTemplate>
+                <ComboBox SelectedValue="{Binding GioiTinhDisplay, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                          SelectedValuePath="Content">
+                  <ComboBoxItem Content="Nam"/>
+                  <ComboBoxItem Content="Nữ"/>
+                </ComboBox>
+              </DataTemplate>
+            </DataGridTemplateColumn.CellEditingTemplate>
+          </DataGridTemplateColumn>
+
+          <DataGridTextColumn Header="CCCD / HC ✎"
+                              Binding="{Binding SoCCCD, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                              Width="122"/>
+
+          <DataGridTextColumn Header="Ngày cấp ✎"
+                              Binding="{Binding NgayCapInput, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                              Width="98"/>
+
+          <DataGridTemplateColumn Header="Nơi cấp ✎" Width="125" SortMemberPath="NoiCapDisplay">
+            <DataGridTemplateColumn.CellTemplate>
+              <DataTemplate>
+                <TextBlock Text="{Binding NoiCapDisplay}" VerticalAlignment="Center" Margin="4,0" TextTrimming="CharacterEllipsis"/>
+              </DataTemplate>
+            </DataGridTemplateColumn.CellTemplate>
+            <DataGridTemplateColumn.CellEditingTemplate>
+              <DataTemplate>
+                <TextBox Text="{Binding NoiCapCode, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" ToolTip="Nhập mã Tỉnh nơi cấp (VD: 44 cho Quảng Trị, 42 cho Hà Tĩnh)"/>
+              </DataTemplate>
+            </DataGridTemplateColumn.CellEditingTemplate>
+          </DataGridTemplateColumn>
+
+          <DataGridTextColumn Header="Hộ khẩu gốc (Excel) ✎"
+                              Binding="{Binding ExcelAddressRaw, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                              Width="195"/>
+
+          <DataGridTemplateColumn Header="Địa chỉ ĐVHC 2 cấp quy đổi (DM_DVHC)" Width="255" SortMemberPath="DvhcDisplay">
+            <DataGridTemplateColumn.CellTemplate>
+              <DataTemplate>
+                <DockPanel Margin="4,0,2,0">
+                  <Button DockPanel.Dock="Right"
+                          Content="📍 Chọn…"
+                          Padding="6,2"
+                          Margin="6,1,0,1"
+                          FontSize="11.5"
+                          ToolTip="Mở bảng tra cứu DM_DVHC để chọn nhanh Xã/Phường"
+                          Click="PickDvhcRowBtn_Click"/>
+                  <TextBlock Text="{Binding DvhcDisplay}"
+                             VerticalAlignment="Center"
+                             TextTrimming="CharacterEllipsis"
+                             ToolTip="{Binding DvhcDisplay}"/>
+                </DockPanel>
+              </DataTemplate>
+            </DataGridTemplateColumn.CellTemplate>
+          </DataGridTemplateColumn>
+
+          <DataGridTextColumn Header="Mã ĐVHC" Binding="{Binding MaDvhcCode}" IsReadOnly="True" Width="78"/>
+
+          <DataGridTextColumn Header="Chi tiết kiểm tra / Lưu ý" Binding="{Binding IssuesText}" IsReadOnly="True" Width="*" MinWidth="240"/>
+        </DataGrid.Columns>
+      </DataGrid>
+
+      <!-- Tab 2: Existing Students Already Saved in Selected Course -->
+      <DataGrid x:Name="ExistingStudentsGrid"
+                Visibility="Collapsed"
+                AutoGenerateColumns="False"
+                IsReadOnly="True"
+                CanUserAddRows="False"
+                CanUserDeleteRows="False"
+                SelectionMode="Single"
+                PreviewMouseRightButtonDown="Grid_PreviewMouseRightButtonDown">
+        <DataGrid.ContextMenu>
+          <ContextMenu>
+            <MenuItem Header="📋 Copy Mã học viên (MaDK)" Click="CtxCopyExistingMaDk_Click"/>
+            <MenuItem Header="📋 Copy Số CCCD / CMND" Click="CtxCopyExistingCccd_Click"/>
+            <MenuItem Header="📋 Copy Họ và tên" Click="CtxCopyExistingName_Click"/>
+          </ContextMenu>
+        </DataGrid.ContextMenu>
+        <DataGrid.Columns>
+          <DataGridTextColumn Header="Mã học viên (MaDK)" Binding="{Binding MaDK}" Width="165"/>
+          <DataGridTextColumn Header="Họ và tên" Binding="{Binding HoVaTen}" Width="200"/>
+          <DataGridTextColumn Header="Ngày sinh" Binding="{Binding NgaySinhDisplay}" Width="105"/>
+          <DataGridTextColumn Header="Giới tính" Binding="{Binding GioiTinh}" Width="80"/>
+          <DataGridTextColumn Header="CCCD / HC" Binding="{Binding SoCCCD}" Width="130"/>
+          <DataGridTextColumn Header="Hạng ĐT" Binding="{Binding HangDaoTao}" Width="85"/>
+          <DataGridTextColumn Header="Địa chỉ thường trú (ĐVHC)" Binding="{Binding DiaChiThuongTru}" Width="*"/>
+        </DataGrid.Columns>
+      </DataGrid>
+    </Grid>
+  </Grid>
+</UserControl>

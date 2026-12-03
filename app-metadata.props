@@ -4,8 +4,8 @@
     <AppShortCode>GPLX</AppShortCode>
     <AppAuthorLabel>Made by PT Khánh Lân</AppAuthorLabel>
     <AppWindowTagline>Dành riêng cho mistah AnĐT</AppWindowTagline>
-    <AppDescription>Quản lý Khóa học, Phân lịch Xe tập &amp; Giáo viên, Nhập điểm &amp; Đối soát Học phí GPLX</AppDescription>
-    <AppVersion>2.2.1</AppVersion>
+    <AppDescription>Thu nhận Hồ sơ, Quản lý Khóa học, Phân lịch Xe tập &amp; Giáo viên, Nhập điểm &amp; Đối soát Học phí GPLX</AppDescription>
+    <AppVersion>2.3.0</AppVersion>
     <AppCompany>cnnqt</AppCompany>
     <GitHubOwner>laandayo</GitHubOwner>
     <GitHubRepo>PhanLichCNN</GitHubRepo>

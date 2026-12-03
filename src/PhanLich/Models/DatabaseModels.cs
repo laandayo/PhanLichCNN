@@ -59,6 +59,9 @@ public sealed class DatabaseCapabilities
     public bool HasNguoiLX { get; init; }
     public bool HasStudentResultUpdateProc { get; init; }
     public bool HasVerifiedStudentResultTxBehavior { get; init; }
+    public bool HasDmDvhc { get; init; }
+    public bool HasStudentAdmissionProc { get; init; }
+    public bool HasVerifiedStudentAdmissionTxBehavior { get; init; }
 
     public bool CanLoadCourses => HasKhoaHoc;
     public bool CanLoadTeachers => HasKhoaHoc && HasGiaoVien && HasKhoaHocGiaoVien;
@@ -90,6 +93,12 @@ public sealed class DatabaseCapabilities
         CanLoadCourseStudents &&
         HasStudentResultUpdateProc &&
         HasVerifiedStudentResultTxBehavior;
+
+    public bool CanWriteStudentAdmissions =>
+        CanLoadCourseStudents &&
+        HasDmDvhc &&
+        HasStudentAdmissionProc &&
+        HasVerifiedStudentAdmissionTxBehavior;
 
     public List<string> Issues { get; } = [];
 }

@@ -1,0 +1,226 @@
+using System.Globalization;
+using System.IO;
+using ClosedXML.Excel;
+using PhanLich.Database;
+using PhanLich.Excel;
+using PhanLich.Models;
+using PhanLich.ViewModels;
+using Xunit;
+
+namespace PhanLich.Tests;
+
+public sealed class StudentAdmissionTests
+{
+    private readonly StudentAdmissionExcelService _excel = new();
+
+    private static List<DvhcItem> CreateSampleDvhcCatalog() =>
+    [
+        new("18880", "44", "Phường Đồng Hới", "Phường Đồng Hới, Tỉnh Quảng Trị", "Quảng Trị"),
+        new("18881", "44", "Phường Đồng Thuận", "Phường Đồng Thuận, Tỉnh Quảng Trị", "Quảng Trị"),
+        new("18890", "44", "Xã Trường Ninh", "Xã Trường Ninh, Tỉnh Quảng Trị", "Quảng Trị"),
+        new("18895", "44", "Xã Lệ Thủy", "Xã Lệ Thủy, Tỉnh Quảng Trị", "Quảng Trị"),
+        new("18781", "42", "Phường Vũng Áng", "Phường Vũng Áng, Tỉnh Hà Tĩnh", "Hà Tĩnh"),
+        new("16010", "38", "Xã Triệu Lộc", "Xã Triệu Lộc, Tỉnh Thanh Hóa", "Thanh Hóa"),
+        new("15200", "37", "Xã Hải Xuân", "Xã Hải Xuân, Tỉnh Ninh Bình", "Ninh Bình")
+    ];
+
+    private static List<ProvinceOption> CreateSampleProvinces() =>
+    [
+        new("44", "Quảng Trị"),
+        new("42", "Hà Tĩnh"),
+        new("38", "Thanh Hóa"),
+        new("37", "Ninh Bình")
+    ];
+
+    [Theory]
+    [InlineData("036093010560", "Nam", 1993)]
+    [InlineData("038308015613", "Nữ", 2008)]
+    [InlineData("040308022415", "Nữ", 2008)]
+    [InlineData("044166007499", "Nữ", 1966)]
+    [InlineData("044204003529", "Nam", 2004)]
+    public void TryDetectGenderFromCccd_Decodes4thDigitAndBirthCenturyProperly(
+        string cccd,
+        string expectedGender,
+        int expectedYear)
+    {
+        var ok = VietnameseCccdHelper.TryDetectGenderFromCccd(cccd, out var gender, out var fullYear);
+        Assert.True(ok);
+        Assert.Equal(expectedGender, gender);
+        Assert.Equal(expectedYear, fullYear);
+    }
+
+    [Theory]
+    [InlineData("Phường Đồng Hới, Tỉnh Quảng Trị", "18880", DvhcMatchKind.Exact)]
+    [InlineData("Phường Đồng Hới, Quảng Trị", "18880", DvhcMatchKind.Exact)]
+    [InlineData("Trường Ninh, Xã Trường Ninh, Quảng Trị", "18890", DvhcMatchKind.Exact)]
+    [InlineData("Hoàng Đạo Thúy, Phường Đồng Hới, Quảng Trị", "18880", DvhcMatchKind.Exact)]
+    [InlineData("Đồng Hới, Quảng Trị", "18880", DvhcMatchKind.CoreName)]
+    [InlineData("Xã Triệu Lộc, Thanh Hoá", "16010", DvhcMatchKind.Exact)]
+    [InlineData("Xã Lê Thủy, Quảng Trị", "18895", DvhcMatchKind.UnsignedFallback)]
+    public void DvhcMatcher_ResolvesTwoPartThreePartAndToneVariations(
+        string excelAddress,
+        string expectedMaDvhc,
+        DvhcMatchKind expectedKind)
+    {
+        var matcher = new DvhcMatcher(CreateSampleDvhcCatalog());
+        var res = matcher.Match(excelAddress);
+
+        Assert.NotNull(res.Item);
+        Assert.Equal(expectedMaDvhc, res.Item!.MaDvhc);
+        Assert.Equal(expectedKind, res.Kind);
+    }
+
+    [Fact]
+    public void ReadProfilesWorkbook_HandlesMergedBannerHiddenColumnsAndNumericCccd()
+    {
+        using var wb = new XLWorkbook();
+        var ws = wb.Worksheets.Add("HoSoDot1");
+
+        // Row 1: Merged banners exactly like Ảnh 3
+        ws.Range("C1:F1").Merge().Value = "HỒ SƠ SINH VIÊN";
+        ws.Range("H1:T1").Merge().Value = "THÔNG TIN SINH VIÊN";
+
+        // Row 2: Column headers with sparse/hidden intermediate columns (including a dummy 'HKTT' checkbox column!)
+        ws.Cell(2, 3).Value = "Họ đệm";
+        ws.Cell(2, 4).Value = "Tên";
+        ws.Cell(2, 5).Value = "Giới tính";
+        ws.Cell(2, 6).Value = "Ngày sinh";
+        ws.Cell(2, 8).Value = "CMND";
+        ws.Cell(2, 12).Value = "HKTT"; // Boolean document tick — must NOT be mistaken for address!
+        ws.Cell(2, 20).Value = "Hộ khẩu thường trú";
+
+        // Row 3: Male student
+        ws.Cell(3, 3).Value = "ĐẶNG VĂN";
+        ws.Cell(3, 4).Value = "PHỤNG";
+        ws.Cell(3, 5).Value = "Nam";
+        ws.Cell(3, 6).Value = "10/01/1993";
+        ws.Cell(3, 8).Value = 36093010560L; // Numeric cell missing leading zero
+        ws.Cell(3, 12).Value = "Checked";
+        ws.Cell(3, 20).Value = "Xã Hải Xuân, Ninh Bình";
+
+        // Row 4: Female student wrongly marked 'Nam' in Excel (like Ảnh 3)
+        ws.Cell(4, 3).Value = "Phan Thị Lê";
+        ws.Cell(4, 4).Value = "Thủy";
+        ws.Cell(4, 5).Value = "Nam";
+        ws.Cell(4, 6).Value = new DateTime(2008, 4, 22);
+        ws.Cell(4, 8).Value = "038308015613";
+        ws.Cell(4, 12).Value = "Checked";
+        ws.Cell(4, 20).Value = "Xã Triệu Lộc, Thanh Hóa";
+
+        using var ms = new MemoryStream();
+        wb.SaveAs(ms);
+        ms.Position = 0;
+
+        var rows = _excel.ReadProfilesWorkbook(ms);
+        Assert.Equal(2, rows.Count);
+
+        Assert.Equal("ĐẶNG VĂN PHỤNG", rows[0].HoVaTen);
+        Assert.Equal("036093010560", rows[0].SoCCCD);
+        Assert.Equal("Xã Hải Xuân, Ninh Bình", rows[0].HoKhauThuongTru);
+
+        Assert.Equal("Phan Thị Lê Thủy", rows[1].HoVaTen);
+        Assert.Equal("038308015613", rows[1].SoCCCD);
+        Assert.Equal(new DateTime(2008, 4, 22), rows[1].NgaySinh);
+        Assert.Equal("Xã Triệu Lộc, Thanh Hóa", rows[1].HoKhauThuongTru);
+    }
+
+    [Fact]
+    public void WorkspaceViewModel_SortsByVietnameseGivenNameReallocatesSoHoSoAndFixesGender()
+    {
+        var vm = new StudentAdmissionWorkspaceViewModel(new FakeAdmissionRepository());
+        var course = new Course("44001K261071", "C1K161B", new DateTime(2026, 12, 16), new DateTime(2027, 2, 24));
+        var meta = new AdmissionCourseMetadata(
+            MaKH: "44001K261071",
+            MaHangGPLX: "C1",
+            HangDaoTao: "C1",
+            MinAge: 18,
+            MaxStudents: 50,
+            ExistingStudentCount: 2,
+            NextSoHoSoInt: 2,
+            ExistingNormalizedCccds: new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "044204003529" },
+            UsedSoHoSoInts: new HashSet<int> { 1, 3 },
+            UsedSoHoSoRaw: new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "001", "003" });
+
+        vm.SetCatalogAndCourseForTest(CreateSampleDvhcCatalog(), CreateSampleProvinces(), course, meta);
+
+        var raw = new List<ExcelStudentAdmissionRawRow>
+        {
+            new("Sheet1", 3, "Phan Thị Lê Thủy", "Nam", new DateTime(2008, 4, 22), "22/04/2008", "038308015613", "Xã Triệu Lộc, Thanh Hóa"),
+            new("Sheet1", 4, "Nguyễn Văn Cường", "Nam", new DateTime(1994, 5, 2), "02/05/1994", "044094003536", "Phường Đồng Hới, Quảng Trị"),
+            new("Sheet1", 5, "Nguyễn Đại Nhật Tân", "Nam", new DateTime(1991, 5, 16), "16/05/1991", "044091013198", "Trường Ninh, Xã Trường Ninh, Quảng Trị")
+        };
+
+        vm.LoadRawRowsForTest(raw);
+
+        Assert.Equal(3, vm.PreviewRows.Count);
+        // Female student 038308015613 auto-corrected from Nam -> Nữ
+        Assert.Equal("Nữ", vm.PreviewRows[0].GioiTinhDisplay);
+        Assert.Equal("F", vm.PreviewRows[0].GioiTinhSqlCode);
+        // Default NgayCap = computer's DateTime.Today
+        Assert.Equal(DateTime.Today.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture), vm.PreviewRows[0].NgayCapInput);
+        // Used SoHoSo {1, 3} skipped -> allocates 002, 004, 005
+        Assert.Equal("002", vm.PreviewRows[0].SoHoSo);
+        Assert.Equal("004", vm.PreviewRows[1].SoHoSo);
+        Assert.Equal("005", vm.PreviewRows[2].SoHoSo);
+
+        // Sort A -> Z by Vietnamese given name: CƯỜNG -> TÂN -> THỦY, and re-number SoHoSo in sorted order!
+        vm.ApplySort(AdmissionSortMode.VietnameseNameAsc);
+        Assert.Equal("NGUYỄN VĂN CƯỜNG", vm.PreviewRows[0].HoVaTen);
+        Assert.Equal("002", vm.PreviewRows[0].SoHoSo);
+        Assert.Equal("18880", vm.PreviewRows[0].MaDvhcCode);
+        Assert.Equal("44", vm.PreviewRows[0].NoiCapCode);
+
+        Assert.Equal("NGUYỄN ĐẠI NHẬT TÂN", vm.PreviewRows[1].HoVaTen);
+        Assert.Equal("004", vm.PreviewRows[1].SoHoSo);
+        Assert.Equal("18890", vm.PreviewRows[1].MaDvhcCode);
+
+        Assert.Equal("PHAN THỊ LÊ THỦY", vm.PreviewRows[2].HoVaTen);
+        Assert.Equal("005", vm.PreviewRows[2].SoHoSo);
+        Assert.Equal("16010", vm.PreviewRows[2].MaDvhcCode);
+        Assert.Equal("38", vm.PreviewRows[2].NoiCapCode);
+
+        Assert.Equal(3, vm.Summary.SelectedCount);
+        Assert.Equal(0, vm.Summary.ErrorCount);
+    }
+
+    [Fact]
+    public void DatabaseDiscovery_VerifiesSafeStudentAdmissionProcedure()
+    {
+        var safeDefs = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["usp_QuangLA_PM4_ThuNhanHS_ThemMoiCapNhat"] = """
+                CREATE PROC dbo.usp_QuangLA_PM4_ThuNhanHS_ThemMoiCapNhat @p_out INT OUTPUT, @p_MaKH NVARCHAR(50)
+                AS
+                BEGIN
+                    BEGIN TRAN;
+                    INSERT INTO dbo.NguoiLX(MaDK) VALUES (@p_MaKH);
+                    INSERT INTO dbo.NguoiLX_HoSo(MaDK, MaKhoaHoc) VALUES (@p_MaKH, @p_MaKH);
+                    IF @@ERROR <> 0 BEGIN ROLLBACK TRAN; RETURN; END
+                    COMMIT TRAN;
+                END
+                """
+        };
+
+        Assert.True(DatabaseDiscoveryService.HasSafeStudentAdmissionBehavior(
+            safeDefs,
+            "usp_QuangLA_PM4_ThuNhanHS_ThemMoiCapNhat"));
+    }
+
+    private sealed class FakeAdmissionRepository : IStudentAdmissionRepository
+    {
+        public Task<StudentAdmissionCatalogBundle> LoadCatalogBundleAsync(SqlConnectionSettings settings, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<AdmissionCourseMetadata> LoadCourseAdmissionMetadataAsync(SqlConnectionSettings settings, string courseId, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<int> WriteStudentAdmissionsBatchAsync(
+            SqlConnectionSettings settings,
+            StudentAdmissionBatchOptions options,
+            IReadOnlyList<StudentAdmissionPreviewRow> selectedRows,
+            bool uppercaseNames = true,
+            IProgress<(int Completed, int Total, string CurrentStudent)>? progress = null,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(selectedRows.Count);
+    }
+}

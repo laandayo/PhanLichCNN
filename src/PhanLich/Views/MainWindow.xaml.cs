@@ -16,6 +16,7 @@ public partial class MainWindow : Window
     private readonly CourseAssignmentPage _assignPage;
     private readonly BatchSchedulePage _batchPage;
     private readonly TeacherWorkBatchPage _teacherWorkPage;
+    private readonly StudentAdmissionPage _admissionPage;
     private readonly StudentExamResultsPage _examResultsPage;
     private readonly TuitionReconciliationPage _tuitionPage;
     private readonly CourseResourcesPage _coursePage;
@@ -32,6 +33,7 @@ public partial class MainWindow : Window
         _assignPage = new CourseAssignmentPage(_shell);
         _batchPage = new BatchSchedulePage(_shell);
         _teacherWorkPage = new TeacherWorkBatchPage(_shell);
+        _admissionPage = new StudentAdmissionPage(_shell);
         _examResultsPage = new StudentExamResultsPage(_shell);
         _tuitionPage = new TuitionReconciliationPage(_shell);
         _coursePage = new CourseResourcesPage(_shell);
@@ -80,6 +82,7 @@ public partial class MainWindow : Window
         NavAssignText.Visibility = vis;
         NavBatchText.Visibility = vis;
         NavTeacherWorkText.Visibility = vis;
+        NavAdmissionText.Visibility = vis;
         NavExamResultsText.Visibility = vis;
         NavTuitionText.Visibility = vis;
         NavCourseText.Visibility = vis;
@@ -92,7 +95,7 @@ public partial class MainWindow : Window
         foreach (var radio in new[]
         {
             NavAssign, NavBatch, NavTeacherWork, NavCourse,
-            NavExamResults, NavTuition,
+            NavAdmission, NavExamResults, NavTuition,
             NavOverview, NavTeachers, NavVehicles, NavSettings
         })
         {
@@ -126,6 +129,12 @@ public partial class MainWindow : Window
                 PageHost.Content = _teacherWorkPage;
                 PageTitleText.Text = "Phân lịch Giáo viên";
                 PageSubtitleText.Text = "Tích môn học 1 lần, nạp danh sách Giáo viên rảnh của khóa và lưu hàng loạt";
+                break;
+            case AppPageId.StudentAdmission:
+                NavAdmission.IsChecked = true;
+                PageHost.Content = _admissionPage;
+                PageTitleText.Text = "Nhập hồ sơ Học viên";
+                PageSubtitleText.Text = "Nhập hồ sơ người học từ Excel / CSV, tự quy đổi Nơi thường trú sang mã ĐVHC 2 cấp, sắp xếp & thu nhận hàng loạt";
                 break;
             case AppPageId.StudentExamResults:
                 NavExamResults.IsChecked = true;
@@ -247,8 +256,9 @@ public partial class MainWindow : Window
 
             var vehSum = _shell.Workspace.Summary;
             var gvSum = _shell.TeacherWorkWorkspace.Summary;
-            var totalDraft = vehSum.Total + gvSum.Total;
-            var totalErrors = vehSum.Errors + gvSum.Errors;
+            var admSum = _shell.StudentAdmissionWorkspace.Summary;
+            var totalDraft = vehSum.Total + gvSum.Total + admSum.TotalRows;
+            var totalErrors = vehSum.Errors + gvSum.Errors + admSum.ErrorCount;
 
             if (totalDraft == 0)
             {
@@ -257,18 +267,19 @@ public partial class MainWindow : Window
             }
             else if (totalErrors > 0)
             {
-                BatchBadgeText.Text = $"✖ Nháp lỗi: {totalErrors}/{totalDraft} (Xe: {vehSum.Total}, GV: {gvSum.Total})";
+                BatchBadgeText.Text = $"✖ Nháp lỗi: {totalErrors}/{totalDraft} (HS: {admSum.TotalRows}, Xe: {vehSum.Total}, GV: {gvSum.Total})";
                 BatchBadgeBorder.SetResourceReference(Border.BackgroundProperty, "DangerSubtleBrush");
             }
             else if ((vehSum.Total == 0 || (_shell.Workspace.CanWrite && _shell.CanWriteVehicleSchedules)) &&
-                     (gvSum.Total == 0 || (_shell.TeacherWorkWorkspace.CanWrite && _shell.CanWriteTeacherWorkSchedules)))
+                     (gvSum.Total == 0 || (_shell.TeacherWorkWorkspace.CanWrite && _shell.CanWriteTeacherWorkSchedules)) &&
+                     (admSum.TotalRows == 0 || _shell.CanWriteStudentAdmissions))
             {
-                BatchBadgeText.Text = $"✔ Sẵn sàng ghi (Xe: {vehSum.Total}, GV: {gvSum.Total})";
+                BatchBadgeText.Text = $"✔ Sẵn sàng ghi (HS: {admSum.SelectedCount}, Xe: {vehSum.Total}, GV: {gvSum.Total})";
                 BatchBadgeBorder.SetResourceReference(Border.BackgroundProperty, "SuccessSubtleBrush");
             }
             else
             {
-                BatchBadgeText.Text = $"⏳ Nháp chờ kiểm tra (Xe: {vehSum.Total}, GV: {gvSum.Total})";
+                BatchBadgeText.Text = $"⏳ Nháp chờ kiểm tra (HS: {admSum.TotalRows}, Xe: {vehSum.Total}, GV: {gvSum.Total})";
                 BatchBadgeBorder.SetResourceReference(Border.BackgroundProperty, "WarningSubtleBrush");
             }
         }
@@ -313,6 +324,7 @@ public partial class MainWindow : Window
     private void NavAssign_Checked(object sender, RoutedEventArgs e) { if (IsLoaded && PageHost.Content != _assignPage) NavigateToPage(AppPageId.CourseAssignment); }
     private void NavBatch_Checked(object sender, RoutedEventArgs e) { if (IsLoaded && PageHost.Content != _batchPage) NavigateToPage(AppPageId.BatchSchedule); }
     private void NavTeacherWork_Checked(object sender, RoutedEventArgs e) { if (IsLoaded && PageHost.Content != _teacherWorkPage) NavigateToPage(AppPageId.TeacherWorkBatch); }
+    private void NavAdmission_Checked(object sender, RoutedEventArgs e) { if (IsLoaded && PageHost.Content != _admissionPage) NavigateToPage(AppPageId.StudentAdmission); }
     private void NavExamResults_Checked(object sender, RoutedEventArgs e) { if (IsLoaded && PageHost.Content != _examResultsPage) NavigateToPage(AppPageId.StudentExamResults); }
     private void NavTuition_Checked(object sender, RoutedEventArgs e) { if (IsLoaded && PageHost.Content != _tuitionPage) NavigateToPage(AppPageId.TuitionReconciliation); }
     private void NavCourse_Checked(object sender, RoutedEventArgs e) { if (IsLoaded && PageHost.Content != _coursePage) NavigateToPage(AppPageId.CourseResources); }
@@ -325,7 +337,11 @@ public partial class MainWindow : Window
 
     private void BatchBadge_Click(object sender, MouseButtonEventArgs e)
     {
-        if (_shell.Workspace.Rows.Count == 0 && _shell.TeacherWorkWorkspace.Rows.Count > 0)
+        if (_shell.StudentAdmissionWorkspace.PreviewRows.Count > 0 &&
+            _shell.Workspace.Rows.Count == 0 &&
+            _shell.TeacherWorkWorkspace.Rows.Count == 0)
+            NavigateToPage(AppPageId.StudentAdmission);
+        else if (_shell.Workspace.Rows.Count == 0 && _shell.TeacherWorkWorkspace.Rows.Count > 0)
             NavigateToPage(AppPageId.TeacherWorkBatch);
         else
             NavigateToPage(AppPageId.BatchSchedule);
@@ -335,6 +351,7 @@ public partial class MainWindow : Window
     private void CtxGoAssign_Click(object sender, RoutedEventArgs e) => NavigateToPage(AppPageId.CourseAssignment);
     private void CtxGoBatch_Click(object sender, RoutedEventArgs e) => NavigateToPage(AppPageId.BatchSchedule);
     private void CtxGoTeacherWork_Click(object sender, RoutedEventArgs e) => NavigateToPage(AppPageId.TeacherWorkBatch);
+    private void CtxGoAdmission_Click(object sender, RoutedEventArgs e) => NavigateToPage(AppPageId.StudentAdmission);
     private void CtxGoExamResults_Click(object sender, RoutedEventArgs e) => NavigateToPage(AppPageId.StudentExamResults);
     private void CtxGoTuition_Click(object sender, RoutedEventArgs e) => NavigateToPage(AppPageId.TuitionReconciliation);
     private void CtxGoCourse_Click(object sender, RoutedEventArgs e) => NavigateToPage(AppPageId.CourseResources);

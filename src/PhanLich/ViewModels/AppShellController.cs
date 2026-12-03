@@ -14,6 +14,7 @@ public enum AppPageId
     CourseAssignment,
     BatchSchedule,
     TeacherWorkBatch,
+    StudentAdmission,
     StudentExamResults,
     TuitionReconciliation,
     Overview,
@@ -30,9 +31,11 @@ public sealed class AppShellController
     public GplxDatabaseAdapter Database { get; } = new(new DatabaseDiscoveryService());
     public GplxScheduleRepository ScheduleRepository { get; } = new();
     public GplxStudentResultRepository StudentResultRepository { get; } = new();
+    public GplxStudentAdmissionRepository StudentAdmissionRepository { get; } = new();
     public GitHubUpdateService UpdateService { get; } = new();
     public ScheduleWorkspaceViewModel Workspace { get; }
     public TeacherWorkWorkspaceViewModel TeacherWorkWorkspace { get; }
+    public StudentAdmissionWorkspaceViewModel StudentAdmissionWorkspace { get; }
     public StudentExamWorkspaceViewModel StudentExamWorkspace { get; }
     public TuitionReconciliationViewModel TuitionWorkspace { get; }
 
@@ -74,7 +77,8 @@ public sealed class AppShellController
     public bool CanWriteVehicleSchedules => Capabilities?.CanWriteVehicleSchedules == true;
     public bool CanWriteTeacherWorkSchedules => Capabilities?.CanWriteTeacherWorkSchedules == true;
     public bool CanWriteStudentExamResults => Capabilities?.CanWriteStudentExamResults == true;
-    public bool IsIdle => !IsBusy && !Workspace.IsBusy && !TeacherWorkWorkspace.IsBusy && !StudentExamWorkspace.IsBusy && !TuitionWorkspace.IsBusy;
+    public bool CanWriteStudentAdmissions => Capabilities?.CanWriteStudentAdmissions == true;
+    public bool IsIdle => !IsBusy && !Workspace.IsBusy && !TeacherWorkWorkspace.IsBusy && !StudentAdmissionWorkspace.IsBusy && !StudentExamWorkspace.IsBusy && !TuitionWorkspace.IsBusy;
 
     public event Action? StateChanged;
     public event Action<AppPageId>? NavigationRequested;
@@ -99,6 +103,9 @@ public sealed class AppShellController
         var teacherWorkValidation = new TeacherWorkValidationService(ScheduleRepository);
         TeacherWorkWorkspace = new TeacherWorkWorkspaceViewModel(ScheduleRepository, teacherWorkValidation);
         TeacherWorkWorkspace.PropertyChanged += (_, _) => RaiseStateChanged();
+
+        StudentAdmissionWorkspace = new StudentAdmissionWorkspaceViewModel(StudentAdmissionRepository);
+        StudentAdmissionWorkspace.PropertyChanged += (_, _) => RaiseStateChanged();
 
         StudentExamWorkspace = new StudentExamWorkspaceViewModel(StudentResultRepository);
         StudentExamWorkspace.PropertyChanged += (_, _) => RaiseStateChanged();
@@ -365,11 +372,18 @@ public sealed class AppShellController
             TeacherWorkWorkspace.ReloadCourseWorkSchedulesAsync(settings, course.MaKH, hasSubjCols)
         };
         if (CanLoadCourseStudents)
+        {
             tasks.Add(StudentExamWorkspace.LoadCourseStudentsAsync(settings, course));
+            if (Capabilities?.HasDmDvhc == true)
+                tasks.Add(StudentAdmissionWorkspace.LoadCourseContextAsync(settings, course));
+        }
         await Task.WhenAll(tasks);
 
         if (CanLoadCourseStudents)
+        {
             TuitionWorkspace.SetCourseStudents(course, StudentExamWorkspace.LoadedCourseStudents);
+            StudentAdmissionWorkspace.UpdateExistingCourseStudentsSnapshot(StudentExamWorkspace.LoadedCourseStudents);
+        }
 
         RefreshExplorerPresentation();
         QuickBuilderStagingChanged?.Invoke();
@@ -431,6 +445,17 @@ public sealed class AppShellController
         RefreshExplorerPresentation();
     }
 
+    public async Task RefreshSelectedCourseStudentsEverywhereAsync()
+    {
+        if (SelectedCourse is not Course course || !CanLoadCourseStudents) return;
+        var settings = RequireActiveConnection();
+        await StudentExamWorkspace.LoadCourseStudentsAsync(settings, course);
+        TuitionWorkspace.SetCourseStudents(course, StudentExamWorkspace.LoadedCourseStudents);
+        if (Capabilities?.HasDmDvhc == true)
+            await StudentAdmissionWorkspace.LoadCourseContextAsync(settings, course, StudentExamWorkspace.LoadedCourseStudents);
+        RaiseStateChanged();
+    }
+
     public void ResetDatabaseSession()
     {
         LastSuccessfulSettings = null;
@@ -448,6 +473,7 @@ public sealed class AppShellController
         Workspace.ClearExplorer();
         TeacherWorkWorkspace.ClearRows();
         TeacherWorkWorkspace.ExistingCourseWorkSchedules.Clear();
+        StudentAdmissionWorkspace.ResetSession();
         StudentExamWorkspace.ResetSession();
         TuitionWorkspace.ResetSession();
         RaiseStateChanged();
@@ -491,6 +517,7 @@ public sealed class AppShellController
         Mark(c.HasTeacherScheduleValidation && c.HasTeacherWorkScheduleInsert && c.HasTeacherScheduleIdentity, "Phân lịch Giáo viên: usp_CheckWarningLichLVGiaoVien & usp_LichLV_KhoaHoc_GiaoVien_Insert"),
         Mark(c.HasVerifiedTeacherWorkTransactionBehavior, "Phân lịch Giáo viên: Xác nhận transaction của usp_LichLV_KhoaHoc_GiaoVien_Insert từ sys.sql_modules"),
         Mark(c.HasSubjectsProcedure, "Danh mục môn học: dbo.usp_DM_MonHoc_SelectAll"),
+        Mark(c.CanWriteStudentAdmissions, "Nhập hồ sơ Học viên: dbo.DM_DVHC & dbo.usp_QuangLA_PM4_ThuNhanHS_ThemMoiCapNhat"),
         Mark(c.HasNguoiLX && c.HasStudentResultUpdateProc && c.HasVerifiedStudentResultTxBehavior, "Nhập điểm đào tạo: dbo.NguoiLX & dbo.usp_NguoiLX_KetQuaDaoTao_CSDT_CapNhat"),
         Mark(c.HasTeacherMembershipForeignKeys && c.HasVehicleMembershipForeignKeys, "Foreign keys vật lý (tùy chọn)"),
         .. c.Issues.Select(i => "! " + i)

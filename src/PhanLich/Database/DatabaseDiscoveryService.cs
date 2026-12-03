@@ -113,13 +113,15 @@ public sealed class DatabaseDiscoveryService
         var hasSubjectCols = columns.TryGetValue("KhoaHoc_GiaoVien", out var khgvCols) &&
                              khgvCols.Contains("TenMonHoc") && khgvCols.Contains("GhiChu");
         var hasNguoiLx = columns.TryGetValue("NguoiLX", out var nlxCols) && nlxCols.Contains("MaDK");
+        var hasDmDvhc = columns.TryGetValue("DM_DVHC", out var dvhcCols) &&
+                        dvhcCols.Contains("MaDvhc") && dvhcCols.Contains("MaDVQL") && dvhcCols.Contains("TenDvhc");
 
         capabilities = new DatabaseCapabilitiesWithIssues(capabilities, RequiredColumns.Keys.ToDictionary(
             name => name,
             name => columns.TryGetValue(name, out var actual) && RequiredColumns[name].All(actual.Contains) &&
                     ExpectedTypes.Where(t => t.Key.StartsWith(name + ".", StringComparison.OrdinalIgnoreCase)).All(t =>
                         columnDefinitions.TryGetValue(t.Key, out var column) && TypeMatches(column, t.Value)),
-            StringComparer.OrdinalIgnoreCase), hasSubjectCols, hasNguoiLx).Build();
+            StringComparer.OrdinalIgnoreCase), hasSubjectCols, hasNguoiLx, hasDmDvhc).Build();
 
         var relationships = await ReadForeignKeysAsync(connection, cancellationToken);
         var identities = await ReadIdentitiesAsync(connection, cancellationToken);
@@ -174,6 +176,14 @@ public sealed class DatabaseDiscoveryService
             ("@SoGiayCNTN", "text"), ("@NgayRaQDTN", "datetime"));
         var studentResultTxBehavior = HasSafeStudentResultUpdateBehavior(definitions, "usp_NguoiLX_KetQuaDaoTao_CSDT_CapNhat");
 
+        // Student Profile Admission (Thu nhận hồ sơ học viên từ Excel)
+        var studentAdmissionProc = HasRequiredParameters(procedures, "usp_QuangLA_PM4_ThuNhanHS_ThemMoiCapNhat",
+            ("@p_out", "numeric"), ("@p_MaKH", "text"), ("@p_MaHangGPLX", "text"), ("@p_HangDaoTao", "text"),
+            ("@p_MaDK", "text"), ("@p_SoHoSo", "text"), ("@p_HoVaTen", "text"), ("@p_HoVaTenIn", "text"),
+            ("@p_NgaySinh", "scalar"), ("@p_GioiTinh", "text"), ("@p_MaQuocTich", "text"), ("@p_SoCMT", "text"),
+            ("@p_NgayCap", "scalar"), ("@p_NoiCap", "scalar"), ("@p_MaDVHC_TT", "scalar"), ("@p_MaDVHC_CT", "scalar"));
+        var studentAdmissionTxBehavior = HasSafeStudentAdmissionBehavior(definitions, "usp_QuangLA_PM4_ThuNhanHS_ThemMoiCapNhat");
+
         if (!teacherValidation) capabilities.Issues.Add("Stored procedure thiếu hoặc sai signature: dbo.usp_CheckWarningLichLVGiaoVien.");
         if (!vehicleValidation) capabilities.Issues.Add("Stored procedure thiếu hoặc sai signature: dbo.usp_CheckWarningLichLSDXeTap.");
         if (!vehicleInsert) capabilities.Issues.Add("Stored procedure thiếu hoặc sai signature: dbo.LichSD_KhoaHoc_XeTap_Insert.");
@@ -182,8 +192,10 @@ public sealed class DatabaseDiscoveryService
         else if (!membershipTxBehavior) capabilities.Issues.Add("Không đọc được định nghĩa usp_KhoaHoc_GiaoVien_Insert / usp_KhoaHoc_XeTap_Insert từ sys.sql_modules; chức năng Gán GV/Xe bị khóa.");
         if (!teacherWorkInsert) capabilities.Issues.Add("Thiếu hoặc khác chữ ký dbo.usp_LichLV_KhoaHoc_GiaoVien_Insert; chức năng Phân lịch Giáo viên bị khóa.");
         else if (!teacherWorkTxBehavior) capabilities.Issues.Add("Không xác nhận được transaction của dbo.usp_LichLV_KhoaHoc_GiaoVien_Insert từ sys.sql_modules; ghi lịch GV bị khóa.");
-        if (!hasNguoiLx) capabilities.Issues.Add("Không tìm thấy bảng dbo.NguoiLX; chức năng Nhập điểm đào tạo sẽ bị khóa.");
+        if (!hasNguoiLx) capabilities.Issues.Add("Không tìm thấy bảng dbo.NguoiLX; chức năng Nhập điểm & Nhập hồ sơ sẽ bị khóa.");
         else if (!studentResultUpdate || !studentResultTxBehavior) capabilities.Issues.Add("Thiếu hoặc không đọc được định nghĩa dbo.usp_NguoiLX_KetQuaDaoTao_CSDT_CapNhat; ghi điểm đào tạo bị khóa.");
+        if (!hasDmDvhc) capabilities.Issues.Add("Không tìm thấy bảng danh mục đơn vị hành chính dbo.DM_DVHC; chức năng Nhập hồ sơ học viên bị khóa.");
+        else if (!studentAdmissionProc || !studentAdmissionTxBehavior) capabilities.Issues.Add("Thiếu hoặc không xác nhận được dbo.usp_QuangLA_PM4_ThuNhanHS_ThemMoiCapNhat; ghi hồ sơ học viên bị khóa.");
         if (!teacherIdentity) capabilities.Issues.Add("KhoaHoc_GiaoVien.MaLichLV không phải identity seed=1 increment=1.");
         if (!vehicleIdentity) capabilities.Issues.Add("KhoaHoc_XeTap.MaLichSD không phải identity seed=1 increment=1.");
 
@@ -204,7 +216,9 @@ public sealed class DatabaseDiscoveryService
                 teacherWorkTxBehavior,
                 hasSubjectsProc,
                 studentResultUpdate,
-                studentResultTxBehavior).Build());
+                studentResultTxBehavior,
+                studentAdmissionProc,
+                studentAdmissionTxBehavior).Build());
     }
 
     private static async Task<HashSet<string>> ReadForeignKeysAsync(SqlConnection connection, CancellationToken cancellationToken)
@@ -286,6 +300,14 @@ public sealed class DatabaseDiscoveryService
             ParameterTypeMatches(a.Type, e.ExpectedKind)));
     }
 
+    private static bool HasRequiredParameters(Dictionary<string, List<Parameter>> map, string procedure, params (string Name, string ExpectedKind)[] required)
+    {
+        if (!map.TryGetValue(procedure, out var actual) || actual.Count < required.Length) return false;
+        return required.All(e => actual.Any(a =>
+            a.Name.Equals(e.Name, StringComparison.OrdinalIgnoreCase) &&
+            ParameterTypeMatches(a.Type, e.ExpectedKind)));
+    }
+
     private static bool ParameterTypeMatches(string actualSqlType, string expectedKind) =>
         expectedKind.Equals("text", StringComparison.OrdinalIgnoreCase)
             ? TextTypes.Contains(actualSqlType, StringComparer.OrdinalIgnoreCase)
@@ -361,7 +383,21 @@ public sealed class DatabaseDiscoveryService
                Regex.IsMatch(normalized, @"\brollback\s+tran(saction)?\b", RegexOptions.CultureInvariant);
     }
 
-    private sealed class DatabaseCapabilitiesWithIssues(DatabaseCapabilities source, Dictionary<string, bool> found, bool hasSubjectCols, bool hasNguoiLx)
+    public static bool HasSafeStudentAdmissionBehavior(Dictionary<string, string?> definitions, string procedure)
+    {
+        if (!definitions.TryGetValue(procedure, out var definition) || string.IsNullOrWhiteSpace(definition)) return false;
+        var normalized = NormalizeSqlDefinition(definition);
+        if (!Regex.IsMatch(normalized, @"\b(insert|update|exec)\b[\s\S]*\bnguoilx", RegexOptions.CultureInvariant))
+            return false;
+        if (Regex.IsMatch(normalized, @"\b(drop|alter|truncate)\s+table\b", RegexOptions.CultureInvariant))
+            return false;
+        var hasBegin = Regex.IsMatch(normalized, @"\bbegin\s+tran(saction)?\b", RegexOptions.CultureInvariant);
+        if (!hasBegin) return true;
+        return Regex.IsMatch(normalized, @"\bcommit\s+tran(saction)?\b", RegexOptions.CultureInvariant) &&
+               Regex.IsMatch(normalized, @"\brollback\s+tran(saction)?\b", RegexOptions.CultureInvariant);
+    }
+
+    private sealed class DatabaseCapabilitiesWithIssues(DatabaseCapabilities source, Dictionary<string, bool> found, bool hasSubjectCols, bool hasNguoiLx, bool hasDmDvhc)
     {
         public DatabaseCapabilities Build() => new DatabaseCapabilities
         {
@@ -371,7 +407,8 @@ public sealed class DatabaseDiscoveryService
             HasKhoaHocGiaoVien = found["KhoaHoc_GiaoVien"],
             HasKhoaHocXeTap = found["KhoaHoc_XeTap"],
             HasKhoaHocGiaoVienSubjectColumns = hasSubjectCols,
-            HasNguoiLX = hasNguoiLx
+            HasNguoiLX = hasNguoiLx,
+            HasDmDvhc = hasDmDvhc
         }.CopyIssues(source.Issues);
     }
 }
@@ -392,7 +429,9 @@ internal sealed class DatabaseCapabilitiesReport(
     bool teacherWorkTxBehavior,
     bool hasSubjectsProc,
     bool studentResultUpdate,
-    bool studentResultTxBehavior)
+    bool studentResultTxBehavior,
+    bool studentAdmissionProc,
+    bool studentAdmissionTxBehavior)
 {
     public DatabaseCapabilities Build()
     {
@@ -409,6 +448,7 @@ internal sealed class DatabaseCapabilitiesReport(
             HasKhoaHocXeTap = source.HasKhoaHocXeTap,
             HasKhoaHocGiaoVienSubjectColumns = source.HasKhoaHocGiaoVienSubjectColumns,
             HasNguoiLX = source.HasNguoiLX,
+            HasDmDvhc = source.HasDmDvhc,
             HasTeacherMembershipForeignKeys = teacherFk,
             HasVehicleMembershipForeignKeys = vehicleFk,
             HasTeacherScheduleIdentity = teacherIdentity,
@@ -424,7 +464,9 @@ internal sealed class DatabaseCapabilitiesReport(
             HasVerifiedTeacherWorkTransactionBehavior = teacherWorkTxBehavior,
             HasSubjectsProcedure = hasSubjectsProc,
             HasStudentResultUpdateProc = studentResultUpdate,
-            HasVerifiedStudentResultTxBehavior = studentResultTxBehavior
+            HasVerifiedStudentResultTxBehavior = studentResultTxBehavior,
+            HasStudentAdmissionProc = studentAdmissionProc,
+            HasVerifiedStudentAdmissionTxBehavior = studentAdmissionTxBehavior
         };
         result.Issues.AddRange(source.Issues);
         if (!teacherFk) result.Issues.Add("Lưu ý: Không thấy đủ ràng buộc khóa ngoại vật lý trên KhoaHoc_GiaoVien (ứng dụng tự kiểm tra qua truy vấn).");
