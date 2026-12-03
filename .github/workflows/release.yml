@@ -107,11 +107,11 @@ jobs:
           $appName = "${{ steps.meta.outputs.app_name }}"
           $forceRecreate = "${{ inputs.force_recreate_release }}" -eq "true"
 
-          $exists = $false
-          gh release view $tag > $null 2>&1
-          if ($LASTEXITCODE -eq 0) {
-            $exists = $true
-          }
+          $prevEap = $ErrorActionPreference
+          $ErrorActionPreference = "Continue"
+          gh release view $tag *> $null
+          $exists = ($LASTEXITCODE -eq 0)
+          $ErrorActionPreference = $prevEap
 
           if ($exists -and -not $forceRecreate) {
             Write-Host "Release $tag da ton tai tren GitHub. Bo qua buoc tao Release moi (hay tang <AppVersion> trong app-metadata.props khi muon phat hanh ban moi)." -ForegroundColor Yellow

@@ -47,6 +47,7 @@ settings.json
 # =========================================================================
 .vs/
 .idea/
+.history/
 .vscode/*
 !.vscode/extensions.json
 Thumbs.db

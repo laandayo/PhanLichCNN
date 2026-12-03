@@ -202,6 +202,7 @@ settings.json
 # 5. Bộ nhớ đệm IDE & Hệ điều hành (Linux / Windows / macOS)
 .vs/
 .idea/
+.history/
 .vscode/*
 !.vscode/extensions.json
 Thumbs.db

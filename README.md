@@ -1,6 +1,6 @@
 # PhanLich GPLX v2.0.0 — Quản lý Khóa học & Phân lịch Xe tập, Giáo viên
 
-Ứng dụng desktop Windows (**WPF / .NET 8**, phiên bản **1.0.0**) kết nối trực tiếp tới SQL Server của phần mềm đào tạo GPLX, tích hợp giao diện hiện đại (**Light / Dark Mode**, thanh điều hướng thu gọn, thanh cuộn tùy biến, biểu đồ **Calendar trực quan** và bộ lọc đóng/mở gọn).
+Ứng dụng desktop Windows (**WPF / .NET 8**) kết nối trực tiếp tới SQL Server của phần mềm đào tạo GPLX, tích hợp giao diện hiện đại (**Light / Dark Mode**, thanh điều hướng thu gọn, thanh cuộn tùy biến, biểu đồ **Calendar trực quan** và bộ lọc đóng/mở gọn).
 
 ## 1. Chạy thử nhanh khi phát triển (Development)
 
@@ -13,7 +13,7 @@ dotnet test PhanLich.sln -c Release
 dotnet run --project src/PhanLich/PhanLich.csproj -c Release
 ```
 
-## 2. Xuất ra file `.exe` độc lập & Bộ cài đặt Windows Installer (v1.0.0)
+## 2. Xuất ra file `.exe` độc lập & Bộ cài đặt Windows Installer
 
 Chạy trực tiếp script đóng gói tự động bằng PowerShell tại thư mục gốc:
 
