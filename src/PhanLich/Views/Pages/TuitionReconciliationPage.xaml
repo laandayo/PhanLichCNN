@@ -226,13 +226,13 @@
             <DataGridTextColumn Header="Ngày sinh" Binding="{Binding NgaySinhDisplay}" IsReadOnly="True" Width="92"/>
             <DataGridTextColumn Header="Giới tính" Binding="{Binding GioiTinh}" IsReadOnly="True" Width="70"/>
             <DataGridTextColumn Header="Số CMND/ HC" Binding="{Binding SoCCCD}" IsReadOnly="True" Width="114"/>
-            <DataGridTextColumn Header="Địa chỉ thường trú" Binding="{Binding DiaChiThuongTru}" IsReadOnly="True" Width="210"/>
+            <DataGridTextColumn Header="Địa chỉ thường trú" Binding="{Binding DiaChiThuongTru}" ElementStyle="{StaticResource WrapGridCellTextStyle}" IsReadOnly="True" Width="225"/>
             <DataGridTextColumn Header="SĐT ✎" Binding="{Binding SoDienThoaiExport, UpdateSourceTrigger=LostFocus}" Width="106"/>
             <DataGridTextColumn Header="Ghi Chú ✎" Binding="{Binding GhiChuExport, UpdateSourceTrigger=LostFocus}" Width="86"/>
             <DataGridTextColumn Header="Mã đăng ký" Binding="{Binding MaDK}" IsReadOnly="True" Width="152"/>
             <!-- Extra Reconciliation Context -->
             <DataGridTextColumn Header="Lớp gốc (File nộp tiền)" Binding="{Binding LopGocTrongFile}" IsReadOnly="True" Width="130"/>
-            <DataGridTextColumn Header="Chi tiết đối soát (Họ tên · CCCD · Năm sinh)" Binding="{Binding MatchDetail}" IsReadOnly="True" Width="280"/>
+            <DataGridTextColumn Header="Chi tiết đối soát (Họ tên · CCCD · Năm sinh)" Binding="{Binding MatchDetail}" ElementStyle="{StaticResource WrapGridCellTextStyle}" IsReadOnly="True" Width="330" MinWidth="270"/>
           </DataGrid.Columns>
         </DataGrid>
 
@@ -258,7 +258,7 @@
             <DataGridTextColumn Header="Mã lớp rút gọn" Binding="{Binding ShortClassCode}" Width="105"/>
             <DataGridTextColumn Header="Số điện thoại" Binding="{Binding SoDienThoai}" Width="110"/>
             <DataGridTextColumn Header="Cán bộ tuyển sinh" Binding="{Binding CanBoTuyenSinh}" Width="165"/>
-            <DataGridTextColumn Header="Ghi chú đối soát" Binding="{Binding Reason}" Width="*"/>
+            <DataGridTextColumn Header="Ghi chú đối soát" Binding="{Binding Reason}" ElementStyle="{StaticResource WrapGridCellTextStyle}" Width="*" MinWidth="280"/>
           </DataGrid.Columns>
         </DataGrid>
       </Grid>

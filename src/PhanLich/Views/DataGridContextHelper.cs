@@ -28,4 +28,14 @@ public static class DataGridContextHelper
         try { Clipboard.SetText(text); }
         catch { /* ignore clipboard contention */ }
     }
+
+    public static void AutoFitColumns(DataGrid? grid)
+    {
+        if (grid is null) return;
+        foreach (var col in grid.Columns)
+        {
+            col.Width = new DataGridLength(1, DataGridLengthUnitType.Auto);
+        }
+        grid.UpdateLayout();
+    }
 }

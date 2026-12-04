@@ -194,7 +194,7 @@ public sealed class StudentAdmissionWorkspaceViewModel : INotifyPropertyChanged
         NoteCount: PreviewRows.Count(r => r.Status == StudentAdmissionRowStatus.ValidWithNote),
         ErrorCount: PreviewRows.Count(r => r.Status == StudentAdmissionRowStatus.InvalidError),
         UnmatchedDvhcCount: PreviewRows.Count(r => r.MatchedDvhc is null),
-        DuplicateCccdCount: PreviewRows.Count(r => r.IssuesText.Contains("CCCD", StringComparison.OrdinalIgnoreCase) && r.Status == StudentAdmissionRowStatus.InvalidError),
+        DuplicateCccdCount: PreviewRows.Count(r => (r.IsAlreadyInCourse || r.IssuesText.Contains("CCCD", StringComparison.OrdinalIgnoreCase)) && r.Status == StudentAdmissionRowStatus.InvalidError),
         SelectedCount: PreviewRows.Count(r => r.IsSelectedToImport),
         ForceSelectedErrorCount: PreviewRows.Count(r => r.IsSelectedToImport && !r.CanImport));
 
@@ -203,7 +203,8 @@ public sealed class StudentAdmissionWorkspaceViewModel : INotifyPropertyChanged
         MissingPhotoCount: ExistingCourseStudents.Count(s => !s.HasPortraitPhoto),
         BadNgayCapCount: ExistingCourseStudents.Count(s => s.IsCccdDateMissingOrSameAsImport),
         AnyIssueCount: ExistingCourseStudents.Count(s => s.HasAdmissionProfileIssue),
-        CompleteCount: ExistingCourseStudents.Count(s => !s.HasAdmissionProfileIssue));
+        CompleteCount: ExistingCourseStudents.Count(s => !s.HasAdmissionProfileIssue),
+        HasOtherLicenseCount: ExistingCourseStudents.Count(s => s.HasOtherDrivingLicense));
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -302,6 +303,14 @@ public sealed class StudentAdmissionWorkspaceViewModel : INotifyPropertyChanged
             ExistingCourseStudents.Add(s);
         OnPropertyChanged(nameof(ExistingCourseStudents));
         OnPropertyChanged(nameof(ExistingAuditSummary));
+
+        if (PreviewRows.Count > 0)
+        {
+            RefreshAlreadyInCourseFlags();
+            if (_autoResequenceSoHoSoOnSort)
+                ResequenceSoHoSo(overwriteManual: false);
+            ReevaluateAllRows(autoSelectValid: false);
+        }
     }
 
     public IReadOnlyList<ExcelSheetInspection> InspectFileSheets(string path) =>
@@ -444,6 +453,8 @@ public sealed class StudentAdmissionWorkspaceViewModel : INotifyPropertyChanged
     {
         if (PreviewRows.Count == 0) return;
 
+        RefreshAlreadyInCourseFlags();
+
         var usedInDb = CourseMetadata?.UsedSoHoSoInts ?? new HashSet<int>();
         var usedRawInDb = CourseMetadata?.UsedSoHoSoRaw ?? new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var reservedInts = new HashSet<int>(usedInDb);
@@ -467,6 +478,16 @@ public sealed class StudentAdmissionWorkspaceViewModel : INotifyPropertyChanged
             {
                 if (!overwriteManual && r.IsManualSoHoSo && !string.IsNullOrWhiteSpace(r.SoHoSo))
                     continue;
+
+                // Students already in the course do NOT consume new SoHoSo numbers unless force-selected by user
+                if (r.IsAlreadyInCourse && !r.IsForceSelectedByUser)
+                {
+                    r.SuppressCallbacks = true;
+                    r.SoHoSo = string.Empty;
+                    r.IsManualSoHoSo = false;
+                    r.SuppressCallbacks = false;
+                    continue;
+                }
 
                 while (reservedInts.Contains(nextCandidate) ||
                        reservedRaw.Contains(VietnameseCccdHelper.FormatSoHoSo(nextCandidate)))
@@ -673,14 +694,41 @@ public sealed class StudentAdmissionWorkspaceViewModel : INotifyPropertyChanged
     {
         if (_suppressRowCallbacks) return;
 
-        var existingCccds = CourseMetadata?.ExistingNormalizedCccds ?? new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var preparedExisting = BuildPreparedExistingIdentities();
         var usedSoHoSoRaw = CourseMetadata?.UsedSoHoSoRaw ?? new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var usedSoHoSoInts = CourseMetadata?.UsedSoHoSoInts ?? new HashSet<int>();
         var minAge = CourseMetadata?.MinAge ?? 18;
         var referenceDate = CurrentCourse?.NgayKG ?? DateTime.Today;
 
-        // Pre-index within-batch CCCDs and SoHoSo to catch duplicates cleanly
+        // First pass: check 3-field existing course matches & if user force-selected an already-existing row that lacked SoHoSo, resequence!
+        var needsReseqForForced = false;
+        var existingMatchMsgByRow = new Dictionary<StudentAdmissionPreviewRow, string>();
+        foreach (var r in PreviewRows)
+        {
+            if (TryMatchExistingCourseStudent(r, preparedExisting, out var matchDetail, out var matchedShs))
+            {
+                r.IsAlreadyInCourse = true;
+                r.ExistingMatchedSoHoSo = matchedShs;
+                existingMatchMsgByRow[r] = matchDetail;
+                if (r.IsForceSelectedByUser && string.IsNullOrWhiteSpace(r.SoHoSo))
+                    needsReseqForForced = true;
+            }
+            else
+            {
+                var wasAlready = r.IsAlreadyInCourse;
+                r.IsAlreadyInCourse = false;
+                r.ExistingMatchedSoHoSo = null;
+                if (wasAlready && string.IsNullOrWhiteSpace(r.SoHoSo))
+                    needsReseqForForced = true;
+            }
+        }
+
+        if (needsReseqForForced && _autoResequenceSoHoSoOnSort)
+            ResequenceSoHoSo(overwriteManual: false);
+
+        // Pre-index within-batch CCCDs, (Name + BirthYear), and SoHoSo to catch duplicates cleanly
         var cccdPositions = new Dictionary<string, List<int>>(StringComparer.OrdinalIgnoreCase);
+        var nameYearPositions = new Dictionary<string, List<int>>(StringComparer.Ordinal);
         var soHoSoPositions = new Dictionary<string, List<int>>(StringComparer.OrdinalIgnoreCase);
 
         foreach (var r in PreviewRows)
@@ -690,6 +738,14 @@ public sealed class StudentAdmissionWorkspaceViewModel : INotifyPropertyChanged
                 if (!cccdPositions.TryGetValue(r.SoCCCD, out var list))
                     cccdPositions[r.SoCCCD] = list = [];
                 list.Add(r.Stt);
+            }
+
+            if (r.NgaySinh is DateTime rDob && !string.IsNullOrWhiteSpace(r.HoVaTen))
+            {
+                var nyKey = $"{StudentIdentityNormalizer.NormalizeUnsignedName(r.HoVaTen)}|{rDob.Year}";
+                if (!nameYearPositions.TryGetValue(nyKey, out var nyList))
+                    nameYearPositions[nyKey] = nyList = [];
+                nyList.Add(r.Stt);
             }
 
             if (!string.IsNullOrWhiteSpace(r.SoHoSo))
@@ -729,6 +785,9 @@ public sealed class StudentAdmissionWorkspaceViewModel : INotifyPropertyChanged
             var errors = new List<string>();
             var notes = new List<string>();
 
+            if (existingMatchMsgByRow.TryGetValue(r, out var alreadyMsg))
+                errors.Add(alreadyMsg);
+
             if (string.IsNullOrWhiteSpace(r.HoVaTen) || r.HoVaTen.Length < 2)
                 errors.Add("Thiếu Họ và tên");
 
@@ -743,6 +802,17 @@ public sealed class StudentAdmissionWorkspaceViewModel : INotifyPropertyChanged
                 var age = CalculateAgeOnDate(dob, referenceDate);
                 if (age < minAge)
                     errors.Add($"Chưa đủ {minAge} tuổi tính đến ngày KG {referenceDate:dd/MM/yyyy} (mới {age} tuổi)");
+
+                if (!string.IsNullOrWhiteSpace(r.HoVaTen))
+                {
+                    var nyKey = $"{StudentIdentityNormalizer.NormalizeUnsignedName(r.HoVaTen)}|{dob.Year}";
+                    if (nameYearPositions.TryGetValue(nyKey, out var nyDups) && nyDups.Count > 1 &&
+                        (!cccdPositions.TryGetValue(r.SoCCCD, out var sameCccdList) || sameCccdList.Count <= 1))
+                    {
+                        var others = string.Join(", ", nyDups.Where(idx => idx != r.Stt).Select(idx => $"#{idx}"));
+                        errors.Add($"Trùng Họ tên & Năm sinh ({dob.Year}) ngay trong file với dòng {others}");
+                    }
+                }
             }
 
             if (string.IsNullOrWhiteSpace(r.GioiTinhSqlCode))
@@ -762,9 +832,6 @@ public sealed class StudentAdmissionWorkspaceViewModel : INotifyPropertyChanged
             }
             else
             {
-                if (existingCccds.Contains(r.SoCCCD))
-                    errors.Add("CCCD này ĐÃ TỒN TẠI trong khóa học trên phần mềm");
-
                 if (cccdPositions.TryGetValue(r.SoCCCD, out var dupRows) && dupRows.Count > 1)
                 {
                     var others = string.Join(", ", dupRows.Where(idx => idx != r.Stt).Select(idx => $"#{idx}"));
@@ -797,7 +864,8 @@ public sealed class StudentAdmissionWorkspaceViewModel : INotifyPropertyChanged
 
             if (string.IsNullOrWhiteSpace(r.SoHoSo))
             {
-                errors.Add("Thiếu Số hồ sơ");
+                if (!r.IsAlreadyInCourse || r.IsForceSelectedByUser)
+                    errors.Add("Thiếu Số hồ sơ");
             }
             else
             {
@@ -1088,7 +1156,184 @@ public sealed class StudentAdmissionWorkspaceViewModel : INotifyPropertyChanged
 
         StatusMessage = s.ErrorCount == 0
             ? $"✔ Sẵn sàng thu nhận {s.SelectedCount}/{s.TotalRows} hồ sơ hợp lệ (Chuẩn: {s.ValidCount}, Đã tự chuẩn hóa: {s.NoteCount}){capacityWarn}."
-            : $"⚠ Có {s.ErrorCount}/{s.TotalRows} dòng cần kiểm tra (Chưa khớp ĐVHC: {s.UnmatchedDvhcCount}, Lỗi/Trùng CCCD: {s.DuplicateCccdCount}) · Đang chọn nhập: {s.SelectedCount} dòng hợp lệ{capacityWarn}.";
+            : $"⚠ Có {s.ErrorCount}/{s.TotalRows} dòng báo đỏ (Đã có trong khóa / Trùng: {s.DuplicateCccdCount}, Chưa khớp ĐVHC: {s.UnmatchedDvhcCount}) · Đang chọn nhập: {s.SelectedCount} dòng{capacityWarn}.";
+    }
+
+    private sealed record PreparedExistingIdentity(
+        string MaDK,
+        string SoHoSo,
+        string HoVaTen,
+        string NameExact,
+        string NameUnsigned,
+        int? BirthYear,
+        string IdNorm);
+
+    private List<PreparedExistingIdentity> BuildPreparedExistingIdentities()
+    {
+        var list = new List<PreparedExistingIdentity>();
+        var seenKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        void AddEntry(string maDk, string soHoSo, string hoVaTen, int? birthYear, string soCccd)
+        {
+            var idNorm = StudentIdentityNormalizer.NormalizeIdCard(soCccd);
+            var nameExact = StudentIdentityNormalizer.NormalizeName(hoVaTen);
+            var nameUnsigned = StudentIdentityNormalizer.NormalizeUnsignedName(hoVaTen);
+            var dedupKey = !string.IsNullOrWhiteSpace(maDk)
+                ? $"DK:{maDk}"
+                : $"{nameUnsigned}|{birthYear}|{idNorm}";
+
+            if (!seenKeys.Add(dedupKey)) return;
+            list.Add(new PreparedExistingIdentity(maDk, soHoSo, hoVaTen, nameExact, nameUnsigned, birthYear, idNorm));
+        }
+
+        // Prefer ExistingCourseStudents first (contains rich loaded student records), then supplement from CourseMetadata
+        foreach (var s in ExistingCourseStudents)
+            AddEntry(s.MaDK, s.SoHoSo, s.HoVaTen, s.BirthYear, s.SoCCCD);
+
+        if (CourseMetadata?.ExistingIdentities is { Count: > 0 } metaIds)
+        {
+            foreach (var m in metaIds)
+                AddEntry(m.MaDK, m.SoHoSo, m.HoVaTen, m.BirthYear, m.SoCCCD);
+        }
+
+        if (CourseMetadata?.ExistingNormalizedCccds is { Count: > 0 } rawCccds)
+        {
+            var coveredIds = new HashSet<string>(list.Where(x => !string.IsNullOrEmpty(x.IdNorm)).Select(x => x.IdNorm), StringComparer.OrdinalIgnoreCase);
+            foreach (var cccd in rawCccds)
+            {
+                if (!string.IsNullOrWhiteSpace(cccd) && !coveredIds.Contains(cccd))
+                    AddEntry(string.Empty, string.Empty, string.Empty, null, cccd);
+            }
+        }
+
+        return list;
+    }
+
+    private void RefreshAlreadyInCourseFlags()
+    {
+        var prepared = BuildPreparedExistingIdentities();
+        foreach (var r in PreviewRows)
+        {
+            if (TryMatchExistingCourseStudent(r, prepared, out _, out var matchedShs))
+            {
+                r.IsAlreadyInCourse = true;
+                r.ExistingMatchedSoHoSo = matchedShs;
+            }
+            else
+            {
+                r.IsAlreadyInCourse = false;
+                r.ExistingMatchedSoHoSo = null;
+            }
+        }
+    }
+
+    /// <summary>
+    /// 3-field duplicate check against students already saved in the selected course:
+    /// Compares Họ và tên + Năm sinh + CCCD so even if one field (especially CCCD) was corrected
+    /// inside the software after initial import, re-importing the Excel file recognizes them immediately.
+    /// </summary>
+    private static bool TryMatchExistingCourseStudent(
+        StudentAdmissionPreviewRow row,
+        List<PreparedExistingIdentity> existingList,
+        out string matchMessage,
+        out string? matchedSoHoSo)
+    {
+        matchMessage = string.Empty;
+        matchedSoHoSo = null;
+        if (existingList.Count == 0) return false;
+
+        var rowId = StudentIdentityNormalizer.NormalizeIdCard(row.SoCCCD);
+        var rowNameExact = StudentIdentityNormalizer.NormalizeName(row.HoVaTen);
+        var rowNameUnsigned = StudentIdentityNormalizer.NormalizeUnsignedName(row.HoVaTen);
+        int? rowYear = row.NgaySinh?.Year
+            ?? (StudentIdentityNormalizer.TryExtractBirthYear(row.NgaySinhInput, null, out var y) ? y : null);
+
+        static string FormatShsTag(PreparedExistingIdentity db) =>
+            !string.IsNullOrWhiteSpace(db.SoHoSo) ? $"Số HS {db.SoHoSo}" :
+            !string.IsNullOrWhiteSpace(db.MaDK) ? db.MaDK : "trong khóa";
+
+        // 1. Exact 3-field match (CCCD + Họ tên + Năm sinh)
+        if (!string.IsNullOrEmpty(rowId) && rowYear is not null && !string.IsNullOrEmpty(rowNameUnsigned))
+        {
+            var exact3 = existingList.FirstOrDefault(db =>
+                !string.IsNullOrEmpty(db.IdNorm) &&
+                StudentIdentityNormalizer.SameIdCard(rowId, db.IdNorm) &&
+                db.BirthYear == rowYear &&
+                (db.NameExact == rowNameExact || db.NameUnsigned == rowNameUnsigned));
+
+            if (exact3 is not null)
+            {
+                matchedSoHoSo = exact3.SoHoSo;
+                matchMessage = $"ĐÃ CÓ TRONG KHÓA ({FormatShsTag(exact3)} — trùng khớp cả 3: Họ tên, Năm sinh {rowYear} & CCCD)";
+                return true;
+            }
+        }
+
+        // 2. Exact CCCD match (even if Name or BirthYear was edited in software)
+        if (!string.IsNullOrEmpty(rowId))
+        {
+            var byCccd = existingList.FirstOrDefault(db =>
+                !string.IsNullOrEmpty(db.IdNorm) &&
+                StudentIdentityNormalizer.SameIdCard(rowId, db.IdNorm));
+
+            if (byCccd is not null)
+            {
+                matchedSoHoSo = byCccd.SoHoSo;
+                var who = !string.IsNullOrWhiteSpace(byCccd.HoVaTen) ? $" '{byCccd.HoVaTen}'" : string.Empty;
+                matchMessage = $"ĐÃ CÓ TRONG KHÓA ({FormatShsTag(byCccd)}{who} — trùng số CCCD)";
+                return true;
+            }
+        }
+
+        // 3. Họ và tên + Năm sinh match (CRITICAL: catches students whose wrong Excel CCCD was corrected inside FPT software!)
+        if (!string.IsNullOrEmpty(rowNameUnsigned) && rowYear is not null)
+        {
+            var byNameAndYear = existingList.FirstOrDefault(db =>
+                !string.IsNullOrEmpty(db.NameUnsigned) &&
+                db.BirthYear == rowYear &&
+                (db.NameExact == rowNameExact || db.NameUnsigned == rowNameUnsigned));
+
+            if (byNameAndYear is not null)
+            {
+                matchedSoHoSo = byNameAndYear.SoHoSo;
+                var dbCccdInfo = !string.IsNullOrWhiteSpace(byNameAndYear.IdNorm)
+                    ? $"; CCCD trong phần mềm đã lưu là '{byNameAndYear.IdNorm}'"
+                    : string.Empty;
+                matchMessage = $"ĐÃ CÓ TRONG KHÓA ({FormatShsTag(byNameAndYear)} — trùng Họ tên & Năm sinh {rowYear}{dbCccdInfo})";
+                return true;
+            }
+        }
+
+        // 4. Họ và tên + near-match CCCD (1-2 digit typo in CCCD when BirthYear also differed)
+        if (!string.IsNullOrEmpty(rowNameUnsigned) && !string.IsNullOrEmpty(rowId) && rowId.Length >= 9)
+        {
+            var byNameAndNearId = existingList.FirstOrDefault(db =>
+                !string.IsNullOrEmpty(db.NameUnsigned) &&
+                !string.IsNullOrEmpty(db.IdNorm) &&
+                (db.NameExact == rowNameExact || db.NameUnsigned == rowNameUnsigned) &&
+                IsNearIdCard(rowId, db.IdNorm));
+
+            if (byNameAndNearId is not null)
+            {
+                matchedSoHoSo = byNameAndNearId.SoHoSo;
+                matchMessage = $"ĐÃ CÓ TRONG KHÓA ({FormatShsTag(byNameAndNearId)} — trùng Họ tên & CCCD gần giống '{byNameAndNearId.IdNorm}')";
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool IsNearIdCard(string a, string b)
+    {
+        if (a.Length != b.Length || a.Length < 9) return false;
+        var diffs = 0;
+        for (var i = 0; i < a.Length; i++)
+        {
+            if (a[i] != b[i] && ++diffs > 2)
+                return false;
+        }
+        return diffs is 1 or 2;
     }
 
     private static int CalculateAgeOnDate(DateTime birthDate, DateTime onDate)

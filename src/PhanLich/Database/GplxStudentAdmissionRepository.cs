@@ -107,8 +107,8 @@ public sealed class GplxStudentAdmissionRepository : IStudentAdmissionRepository
 
         minAge ??= InferDefaultMinimumAge(maHangGplx);
 
-        // 3. Read existing course students' SoHoSo and CCCD (NguoiLX + NguoiLX_HoSo)
-        var (existingCount, usedSoHoSoInts, usedSoHoSoRaw, existingCccds) =
+        // 3. Read existing course students' SoHoSo, Name, BirthYear, and CCCD (NguoiLX + NguoiLX_HoSo)
+        var (existingCount, usedSoHoSoInts, usedSoHoSoRaw, existingCccds, existingIdentities) =
             await ReadExistingCourseAdmissionStateAsync(connection, courseId, cancellationToken);
 
         var nextSeq = 1;
@@ -125,7 +125,8 @@ public sealed class GplxStudentAdmissionRepository : IStudentAdmissionRepository
             NextSoHoSoInt: nextSeq,
             ExistingNormalizedCccds: existingCccds,
             UsedSoHoSoInts: usedSoHoSoInts,
-            UsedSoHoSoRaw: usedSoHoSoRaw);
+            UsedSoHoSoRaw: usedSoHoSoRaw,
+            ExistingIdentities: existingIdentities);
     }
 
     public async Task<int> WriteStudentAdmissionsBatchAsync(
@@ -521,18 +522,19 @@ public sealed class GplxStudentAdmissionRepository : IStudentAdmissionRepository
         ];
     }
 
-    private static async Task<(int Count, HashSet<int> UsedInts, HashSet<string> UsedRaw, HashSet<string> ExistingCccds)>
+    private static async Task<(int Count, HashSet<int> UsedInts, HashSet<string> UsedRaw, HashSet<string> ExistingCccds, List<ExistingStudentIdentity> Identities)>
         ReadExistingCourseAdmissionStateAsync(SqlConnection connection, string courseId, CancellationToken ct)
     {
         var usedInts = new HashSet<int>();
         var usedRaw = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var cccds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var identities = new List<ExistingStudentIdentity>();
         var count = 0;
 
         var lxCols = await ReadTableColumnsAsync(connection, "NguoiLX", ct);
         var hsCols = await ReadTableColumnsAsync(connection, "NguoiLX_HoSo", ct);
         if (!lxCols.Contains("MaDK"))
-            return (0, usedInts, usedRaw, cccds);
+            return (0, usedInts, usedRaw, cccds, identities);
 
         var hasHoSo = hsCols.Contains("MaDK");
         var khFilter = hasHoSo && hsCols.Contains("MaKhoaHoc")
@@ -546,7 +548,7 @@ public sealed class GplxStudentAdmissionRepository : IStudentAdmissionRepository
                         : null;
 
         if (khFilter is null)
-            return (0, usedInts, usedRaw, cccds);
+            return (0, usedInts, usedRaw, cccds, identities);
 
         var soHoSoExpr = hasHoSo && hsCols.Contains("SoHoSo")
             ? "hs.[SoHoSo]"
@@ -556,9 +558,18 @@ public sealed class GplxStudentAdmissionRepository : IStudentAdmissionRepository
 
         var cmtCol = new[] { "SoCMT", "SoCCCD", "CMND", "SoCMND" }.FirstOrDefault(lxCols.Contains);
         var cmtExpr = cmtCol is not null ? $"lx.[{cmtCol}]" : "N''";
+
+        var nameCol = new[] { "HoVaTen", "HoTenIn", "TenNLX" }.FirstOrDefault(lxCols.Contains);
+        var nameExpr = nameCol is not null
+            ? $"lx.[{nameCol}]"
+            : (lxCols.Contains("HoDem") && lxCols.Contains("Ten")
+                ? "(ISNULL(lx.[HoDem], N'') + N' ' + ISNULL(lx.[Ten], N''))"
+                : "N''");
+
+        var dobExpr = lxCols.Contains("NgaySinh") ? "lx.[NgaySinh]" : "N''";
         var joinClause = hasHoSo ? "LEFT JOIN [dbo].[NguoiLX_HoSo] hs ON hs.[MaDK] = lx.[MaDK]" : string.Empty;
 
-        var sql = $"SELECT lx.[MaDK], {soHoSoExpr} AS [SoHoSo], {cmtExpr} AS [SoCMT] FROM [dbo].[NguoiLX] lx {joinClause} WHERE {khFilter};";
+        var sql = $"SELECT lx.[MaDK], {soHoSoExpr} AS [SoHoSo], {cmtExpr} AS [SoCMT], {nameExpr} AS [HoVaTen], {dobExpr} AS [NgaySinh] FROM [dbo].[NguoiLX] lx {joinClause} WHERE {khFilter};";
 
         await using var cmd = new SqlCommand(sql, connection);
         cmd.Parameters.Add(new SqlParameter("@maKH", SqlDbType.NVarChar, 50) { Value = courseId });
@@ -566,6 +577,7 @@ public sealed class GplxStudentAdmissionRepository : IStudentAdmissionRepository
         while (await reader.ReadAsync(ct))
         {
             count++;
+            var maDk = SafeString(reader, 0);
             var soHoSo = SafeString(reader, 1);
             if (!string.IsNullOrWhiteSpace(soHoSo))
             {
@@ -577,9 +589,22 @@ public sealed class GplxStudentAdmissionRepository : IStudentAdmissionRepository
             var cmt = StudentIdentityNormalizer.NormalizeIdCard(SafeString(reader, 2));
             if (!string.IsNullOrWhiteSpace(cmt))
                 cccds.Add(cmt);
+
+            var hoTen = SafeString(reader, 3);
+            int? birthYear = null;
+            if (!reader.IsDBNull(4))
+            {
+                var rawDobVal = reader.GetValue(4);
+                if (rawDobVal is DateTime dtVal && dtVal.Year > 1900)
+                    birthYear = dtVal.Year;
+                else if (StudentIdentityNormalizer.TryExtractBirthYear(Convert.ToString(rawDobVal, CultureInfo.InvariantCulture), null, out var parsedYr))
+                    birthYear = parsedYr;
+            }
+
+            identities.Add(new ExistingStudentIdentity(maDk, soHoSo, hoTen, birthYear, cmt));
         }
 
-        return (count, usedInts, usedRaw, cccds);
+        return (count, usedInts, usedRaw, cccds, identities);
     }
 
     private static async Task<bool> VerifyInsertedStudentInTransactionAsync(

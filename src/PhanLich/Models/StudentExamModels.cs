@@ -34,7 +34,8 @@ public sealed record CourseStudentRecord(
     DateTime? NgayCapCccd = null,
     string NgayCapCccdDisplay = "",
     DateTime? NgayNhanHoSo = null,
-    string NgayNhanHoSoDisplay = "")
+    string NgayNhanHoSoDisplay = "",
+    string GplxDaCoSummary = "")
 {
     public int? BirthYear => NgaySinh?.Year
         ?? (StudentIdentityNormalizer.TryExtractBirthYear(NgaySinhDisplay, null, out var y) ? y : null);
@@ -47,6 +48,10 @@ public sealed record CourseStudentRecord(
     public bool HasPortraitPhoto => !string.IsNullOrWhiteSpace(DuongDanAnh);
 
     public string PhotoStatusBadge => HasPortraitPhoto ? "✔ Đã có ảnh" : "✖ Thiếu ảnh";
+
+    public bool HasOtherDrivingLicense => !string.IsNullOrWhiteSpace(GplxDaCoSummary);
+
+    public string OtherLicenseBadge => HasOtherDrivingLicense ? $"🏍️ {GplxDaCoSummary}" : "—";
 
     public bool IsCccdDateEqualImportDate =>
         NgayCapCccd is DateTime cap &&

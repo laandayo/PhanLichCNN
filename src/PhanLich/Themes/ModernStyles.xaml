@@ -808,6 +808,23 @@
     </Setter>
   </Style>
 
+  <!-- Multi-line Wrapped Text Style + Instant Full-Text ToolTip for Long Detail / Error / Address DataGrid Columns -->
+  <Style x:Key="WrapGridCellTextStyle" TargetType="TextBlock">
+    <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+    <Setter Property="TextWrapping" Value="Wrap"/>
+    <Setter Property="VerticalAlignment" Value="Center"/>
+    <Setter Property="Padding" Value="2,3"/>
+    <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+    <Style.Triggers>
+      <Trigger Property="Text" Value="">
+        <Setter Property="ToolTip" Value="{x:Null}"/>
+      </Trigger>
+      <Trigger Property="Text" Value="{x:Null}">
+        <Setter Property="ToolTip" Value="{x:Null}"/>
+      </Trigger>
+    </Style.Triggers>
+  </Style>
+
   <!-- Modern DataGrid Styles (with Custom ScrollBar &amp; Clean Corner) -->
   <Style TargetType="DataGridColumnHeader">
     <Setter Property="Background" Value="{DynamicResource SurfaceAltBrush}"/>

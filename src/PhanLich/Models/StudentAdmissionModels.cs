@@ -43,6 +43,13 @@ public sealed record LicenseClassOption(string Code, string Display)
             : $"{Code} ({Display})";
 }
 
+public sealed record ExistingStudentIdentity(
+    string MaDK,
+    string SoHoSo,
+    string HoVaTen,
+    int? BirthYear,
+    string SoCCCD);
+
 public sealed record AdmissionCourseMetadata(
     string MaKH,
     string MaHangGPLX,
@@ -53,7 +60,8 @@ public sealed record AdmissionCourseMetadata(
     int NextSoHoSoInt,
     IReadOnlySet<string> ExistingNormalizedCccds,
     IReadOnlySet<int> UsedSoHoSoInts,
-    IReadOnlySet<string> UsedSoHoSoRaw);
+    IReadOnlySet<string> UsedSoHoSoRaw,
+    IReadOnlyList<ExistingStudentIdentity>? ExistingIdentities = null);
 
 public sealed record ExcelStudentAdmissionRawRow(
     string SheetName,
@@ -125,7 +133,8 @@ public sealed record ExistingCourseAuditSummary(
     int MissingPhotoCount,
     int BadNgayCapCount,
     int AnyIssueCount,
-    int CompleteCount);
+    int CompleteCount,
+    int HasOtherLicenseCount = 0);
 
 public sealed class StudentAdmissionPreviewRow : INotifyPropertyChanged
 {
@@ -168,6 +177,8 @@ public sealed class StudentAdmissionPreviewRow : INotifyPropertyChanged
 
     public bool CanImport => Status is StudentAdmissionRowStatus.ValidReady or StudentAdmissionRowStatus.ValidWithNote;
     public bool IsForceSelectedByUser { get; private set; }
+    public bool IsAlreadyInCourse { get; set; }
+    public string? ExistingMatchedSoHoSo { get; set; }
 
     public bool IsSelectedToImport
     {

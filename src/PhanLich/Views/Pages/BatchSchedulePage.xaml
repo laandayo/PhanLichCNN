@@ -127,7 +127,7 @@
             <DataGridTextColumn Header="Địa điểm" Binding="{Binding DiaDiem, UpdateSourceTrigger=LostFocus}" Width="155"/>
             <DataGridTextColumn Header="Ghi chú" Binding="{Binding GhiChu, UpdateSourceTrigger=LostFocus}" Width="125"/>
             <DataGridTextColumn Header="Status" Binding="{Binding StatusText}" IsReadOnly="True" Width="84"/>
-            <DataGridTextColumn Header="Chi tiết kiểm tra" Binding="{Binding IssuesText}" IsReadOnly="True" Width="2*"/>
+            <DataGridTextColumn Header="Chi tiết kiểm tra" Binding="{Binding IssuesText}" ElementStyle="{StaticResource WrapGridCellTextStyle}" IsReadOnly="True" Width="2*" MinWidth="280"/>
           </DataGrid.Columns>
         </DataGrid>
       </DockPanel>

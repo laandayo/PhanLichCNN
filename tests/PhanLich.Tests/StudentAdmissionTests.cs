@@ -334,6 +334,87 @@ public sealed class StudentAdmissionTests
         Assert.Contains("CẢNH BÁO", driftSnap.ShortBannerText);
     }
 
+    [Fact]
+    public void ReimportExcel_DetectsAlreadyInCourseByNameAndBirthYearWhenCccdWasEditedInSoftware()
+    {
+        var vm = new StudentAdmissionWorkspaceViewModel(new FakeAdmissionRepository());
+        var course = new Course("44001K26C1006", "C1K006", new DateTime(2026, 12, 16), new DateTime(2027, 2, 24));
+
+        // Student #012 was already imported earlier, and the operator fixed their CCCD in FPT software to 044095001234
+        var existingIds = new List<ExistingStudentIdentity>
+        {
+            new("44001-20261204-000012", "012", "NGUYỄN VĂN MINH", 1995, "044095001234")
+        };
+
+        var meta = new AdmissionCourseMetadata(
+            MaKH: "44001K26C1006",
+            MaHangGPLX: "C1",
+            HangDaoTao: "C1",
+            MinAge: 18,
+            MaxStudents: 50,
+            ExistingStudentCount: 1,
+            NextSoHoSoInt: 1,
+            ExistingNormalizedCccds: new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "044095001234" },
+            UsedSoHoSoInts: new HashSet<int> { 12 },
+            UsedSoHoSoRaw: new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "012" },
+            ExistingIdentities: existingIds);
+
+        vm.SetCatalogAndCourseForTest(CreateSampleDvhcCatalog(), CreateSampleProvinces(), course, meta);
+
+        // Excel still has the OLD wrong CCCD 044095099999 for Nguyễn Văn Minh (1995), plus 1 genuinely new student
+        vm.LoadRawRowsForTest(
+        [
+            new("Sheet1", 3, "Nguyễn Văn Minh", "Nam", new DateTime(1995, 8, 15), "15/08/1995", "044095099999", "Phường Đồng Hới, Quảng Trị"),
+            new("Sheet1", 4, "Trần Thị Hương", "Nữ", new DateTime(2001, 3, 20), "20/03/2001", "044301005555", "Phường Đồng Hới, Quảng Trị")
+        ]);
+
+        // Row 0 (Nguyễn Văn Minh) MUST be caught by 3-field (Họ tên + Năm sinh) check, unticked, and NOT steal SoHoSo 001!
+        Assert.True(vm.PreviewRows[0].IsAlreadyInCourse);
+        Assert.Equal(StudentAdmissionRowStatus.InvalidError, vm.PreviewRows[0].Status);
+        Assert.False(vm.PreviewRows[0].IsSelectedToImport);
+        Assert.Contains("044095001234", vm.PreviewRows[0].IssuesText);
+        Assert.Equal(string.Empty, vm.PreviewRows[0].SoHoSo);
+
+        // Row 1 (Trần Thị Hương) gets SoHoSo 001 cleanly and is selected to import
+        Assert.False(vm.PreviewRows[1].IsAlreadyInCourse);
+        Assert.Equal(StudentAdmissionRowStatus.ValidReady, vm.PreviewRows[1].Status);
+        Assert.True(vm.PreviewRows[1].IsSelectedToImport);
+        Assert.Equal("001", vm.PreviewRows[1].SoHoSo);
+    }
+
+    [Fact]
+    public void ExistingCourseStudent_CountsAndFormatsOtherDrivingLicensesProperly()
+    {
+        Assert.Equal("A1 (440199001234)", GplxStudentResultRepository.FormatExistingLicensePair("A1,", "440199001234,"));
+        Assert.Equal("A1 (111); B1 (222)", GplxStudentResultRepository.FormatExistingLicensePair("A1,B1", "111,222"));
+
+        var withOtherLicense = new CourseStudentRecord(
+            MaDK: "44001-20260622-140812",
+            MaKH: "44001K26C1006",
+            HoVaTen: "LÊ VĂN BẰNG",
+            NgaySinh: new DateTime(1992, 2, 2),
+            NgaySinhDisplay: "02/02/1992",
+            SoCCCD: "044092001122",
+            HangDaoTao: "C1",
+            DuongDanAnh: @"\\192.168.1.100\gplx\140812.jpg",
+            NgayCapCccd: new DateTime(2021, 5, 10),
+            NgayNhanHoSo: new DateTime(2026, 6, 22),
+            GplxDaCoSummary: "A1 (440199001234)");
+
+        var withoutOtherLicense = withOtherLicense with
+        {
+            MaDK = "44001-20260622-140813",
+            GplxDaCoSummary = ""
+        };
+
+        Assert.True(withOtherLicense.HasOtherDrivingLicense);
+        Assert.False(withoutOtherLicense.HasOtherDrivingLicense);
+
+        var vm = new StudentAdmissionWorkspaceViewModel(new FakeAdmissionRepository());
+        vm.UpdateExistingCourseStudentsSnapshot([withOtherLicense, withoutOtherLicense]);
+        Assert.Equal(1, vm.ExistingAuditSummary.HasOtherLicenseCount);
+    }
+
     private sealed class FakeAdmissionRepository : IStudentAdmissionRepository
     {
         public int LastWrittenCount { get; private set; }

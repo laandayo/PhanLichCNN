@@ -173,15 +173,17 @@ public partial class StudentAdmissionPage : UserControl
         ExistingStudentsGrid.Visibility = showPreview ? Visibility.Collapsed : Visibility.Visible;
 
         var previewToolVis = showPreview ? Visibility.Visible : Visibility.Collapsed;
-        SortLabelText.Visibility = previewToolVis;
+        var existingToolVis = showPreview ? Visibility.Collapsed : Visibility.Visible;
+        SortLabelText.Visibility = Visibility.Visible;
         SortModeBox.Visibility = previewToolVis;
+        ExistingSortBox.Visibility = existingToolVis;
         ReseqSoHoSoBtn.Visibility = previewToolVis;
         FilterStatusBox.Visibility = previewToolVis;
+        ExistingFilterBox.Visibility = existingToolVis;
         SelectValidBtn.Visibility = previewToolVis;
         SelectFilteredBtn.Visibility = previewToolVis;
         SelectAllIncludeErrorsBtn.Visibility = previewToolVis;
         UnselectAllBtn.Visibility = previewToolVis;
-        ExistingFilterBox.Visibility = showPreview ? Visibility.Collapsed : Visibility.Visible;
 
         var keyword = SearchBox.Text?.Trim() ?? string.Empty;
         var keywordNorm = DvhcMatcher.NormalizeSearchText(keyword);
@@ -190,16 +192,17 @@ public partial class StudentAdmissionPage : UserControl
         {
             var exAudit = Vm.ExistingAuditSummary;
             SummaryCountersText.Text =
-                $"Tổng khóa: {exAudit.TotalStudents} · 📷 Thiếu ảnh: {exAudit.MissingPhotoCount} · 🪪 Ngày cấp = Ngày nhập: {exAudit.BadNgayCapCount} · ✔ Hoàn tất: {exAudit.CompleteCount}";
+                $"Tổng khóa: {exAudit.TotalStudents} · 🏍️ Bằng khác: {exAudit.HasOtherLicenseCount} · 📷 Thiếu ảnh: {exAudit.MissingPhotoCount} · 🪪 Sai Ngày cấp: {exAudit.BadNgayCapCount}";
             StatusBannerText.Text = exAudit.AnyIssueCount == 0
-                ? $"✔ Toàn bộ {exAudit.TotalStudents} hồ sơ trong khóa đều đã có Đường dẫn ảnh và Ngày cấp CCCD chuẩn!"
-                : $"⚠ Phát hiện {exAudit.AnyIssueCount}/{exAudit.TotalStudents} hồ sơ cần rà lại: {exAudit.MissingPhotoCount} hồ sơ thiếu ảnh chân dung, {exAudit.BadNgayCapCount} hồ sơ còn để Ngày cấp CCCD = Ngày nhập.";
+                ? $"✔ Đủ ảnh & Ngày cấp chuẩn ({exAudit.TotalStudents} HV) · Có {exAudit.HasOtherLicenseCount} hồ sơ đi kèm bằng lái xe khác."
+                : $"⚠ Có {exAudit.AnyIssueCount}/{exAudit.TotalStudents} hồ sơ cần rà ({exAudit.MissingPhotoCount} thiếu ảnh, {exAudit.BadNgayCapCount} Ngày cấp = Ngày nhập) · 🏍️ Có {exAudit.HasOtherLicenseCount} hồ sơ kèm bằng lái xe khác.";
 
             var exTag = (ExistingFilterBox.SelectedItem as ComboBoxItem)?.Tag as string ?? "ALL";
             IEnumerable<CourseStudentRecord> exQuery = Vm.ExistingCourseStudents;
 
             exQuery = exTag switch
             {
+                "HAS_OTHER_GPLX" => exQuery.Where(s => s.HasOtherDrivingLicense),
                 "ANY_ISSUE" => exQuery.Where(s => s.HasAdmissionProfileIssue),
                 "NO_PHOTO" => exQuery.Where(s => !s.HasPortraitPhoto),
                 "BAD_NGAYCAP" => exQuery.Where(s => s.IsCccdDateMissingOrSameAsImport),
@@ -214,8 +217,28 @@ public partial class StudentAdmissionPage : UserControl
                     s.SoCCCD.Contains(keyword, StringComparison.OrdinalIgnoreCase) ||
                     s.SoHoSo.Contains(keyword, StringComparison.OrdinalIgnoreCase) ||
                     s.MaDK.Contains(keyword, StringComparison.OrdinalIgnoreCase) ||
+                    DvhcMatcher.NormalizeSearchText(s.GplxDaCoSummary).Contains(keywordNorm, StringComparison.Ordinal) ||
                     DvhcMatcher.NormalizeSearchText(s.DiaChiThuongTru).Contains(keywordNorm, StringComparison.Ordinal));
             }
+
+            var exSortTag = (ExistingSortBox.SelectedItem as ComboBoxItem)?.Tag as string ?? "DEFAULT";
+            exQuery = exSortTag switch
+            {
+                "OTHER_GPLX_FIRST" => exQuery
+                    .OrderByDescending(s => s.HasOtherDrivingLicense)
+                    .ThenBy(s => s.GplxDaCoSummary, StringComparer.OrdinalIgnoreCase)
+                    .ThenBy(s => ParseSoHoSoOrMax(s.SoHoSo)),
+                "ISSUES_FIRST" => exQuery
+                    .OrderByDescending(s => s.HasAdmissionProfileIssue)
+                    .ThenBy(s => !s.HasPortraitPhoto ? 0 : 1)
+                    .ThenBy(s => ParseSoHoSoOrMax(s.SoHoSo)),
+                "NAME_ASC" => exQuery
+                    .OrderBy(s => s.HoVaTen, Comparer<string>.Create(VietnameseNameSorter.CompareVietnameseFullNames)),
+                _ => exQuery
+                    .OrderBy(s => ParseSoHoSoOrMax(s.SoHoSo))
+                    .ThenBy(s => s.MaDK, StringComparer.OrdinalIgnoreCase)
+            };
+
             ExistingStudentsGrid.ItemsSource = exQuery.ToList();
             return;
         }
@@ -449,6 +472,43 @@ public partial class StudentAdmissionPage : UserControl
         RefreshView();
     }
 
+    private void ExistingSortBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!IsLoaded || _syncingUi) return;
+        ApplyGridFilters();
+    }
+
+    private void AutoFitCols_Click(object sender, RoutedEventArgs e)
+    {
+        var activeGrid = TabPreviewRadio.IsChecked == true ? PreviewGrid : ExistingStudentsGrid;
+        DataGridContextHelper.AutoFitColumns(activeGrid);
+    }
+
+    private void PreviewGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!IsLoaded || _syncingUi) return;
+        if (PreviewGrid.SelectedItem is StudentAdmissionPreviewRow r)
+        {
+            var shsLabel = string.IsNullOrWhiteSpace(r.SoHoSo) ? "(Chưa cấp Số HS)" : $"Số HS: {r.SoHoSo}";
+            StatusBannerText.Text =
+                $"🔍 Đang chọn dòng #{r.Stt} [{shsLabel}] — {r.HoVaTen} ({r.NgaySinhInput}, CCCD: {r.SoCCCD}) · ĐVHC: {r.DvhcDisplay} · Chi tiết: {r.IssuesText}";
+        }
+    }
+
+    private void ExistingStudentsGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!IsLoaded || _syncingUi) return;
+        if (ExistingStudentsGrid.SelectedItem is CourseStudentRecord s)
+        {
+            var otherLic = s.HasOtherDrivingLicense ? $" · Bằng khác: {s.GplxDaCoSummary}" : string.Empty;
+            StatusBannerText.Text =
+                $"🔍 Đang chọn [Số HS: {s.SoHoSo}] {s.HoVaTen} ({s.NgaySinhDisplay}, CCCD: {s.SoCCCD}){otherLic} · {s.AdmissionAuditSummary}";
+        }
+    }
+
+    private static int ParseSoHoSoOrMax(string? soHoSo) =>
+        int.TryParse(soHoSo, NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) && n > 0 ? n : int.MaxValue;
+
     private void ReseqSoHoSo_Click(object sender, RoutedEventArgs e)
     {
         PreviewGrid.CommitEdit(DataGridEditingUnit.Row, true);
@@ -651,6 +711,12 @@ public partial class StudentAdmissionPage : UserControl
             DataGridContextHelper.CopyToClipboard(row.HoVaTen);
     }
 
+    private void CtxCopyIssue_Click(object sender, RoutedEventArgs e)
+    {
+        if (PreviewGrid.SelectedItem is StudentAdmissionPreviewRow row)
+            DataGridContextHelper.CopyToClipboard(row.IssuesText);
+    }
+
     private void CtxRemoveRow_Click(object sender, RoutedEventArgs e)
     {
         PreviewGrid.CommitEdit(DataGridEditingUnit.Row, true);
@@ -683,6 +749,12 @@ public partial class StudentAdmissionPage : UserControl
     {
         if (ExistingStudentsGrid.SelectedItem is CourseStudentRecord s)
             DataGridContextHelper.CopyToClipboard(s.HoVaTen);
+    }
+
+    private void CtxCopyExistingOtherGplx_Click(object sender, RoutedEventArgs e)
+    {
+        if (ExistingStudentsGrid.SelectedItem is CourseStudentRecord s)
+            DataGridContextHelper.CopyToClipboard(s.GplxDaCoSummary);
     }
 
     private void CtxCopyExistingPhotoPath_Click(object sender, RoutedEventArgs e)

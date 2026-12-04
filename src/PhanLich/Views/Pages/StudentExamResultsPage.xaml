@@ -230,7 +230,7 @@
             <DataGridTextColumn Header="Khớp DAT" Binding="{Binding DatMatchBadge}" IsReadOnly="True" Width="80"/>
             <DataGridTextColumn Header="Số giấy HTKH" Binding="{Binding SoGiayCNTN, UpdateSourceTrigger=LostFocus}" Width="148"/>
             <DataGridTextColumn Header="Trạng thái" Binding="{Binding StatusBadge}" IsReadOnly="True" Width="145"/>
-            <DataGridTextColumn Header="Chi tiết đối soát / Cảnh báo" Binding="{Binding IssuesText}" IsReadOnly="True" Width="250"/>
+            <DataGridTextColumn Header="Chi tiết đối soát / Cảnh báo" Binding="{Binding IssuesText}" ElementStyle="{StaticResource WrapGridCellTextStyle}" IsReadOnly="True" Width="320" MinWidth="260"/>
           </DataGrid.Columns>
         </DataGrid>
 
@@ -255,7 +255,7 @@
             <DataGridTextColumn Header="Ngày sinh" Binding="{Binding NgaySinhText}" Width="95"/>
             <DataGridTextColumn Header="CCCD/CMND" Binding="{Binding SoCCCD}" Width="115"/>
             <DataGridTextColumn Header="Khóa / Nhóm trong Excel" Binding="{Binding ExtraContext}" Width="210"/>
-            <DataGridTextColumn Header="Lý do không đưa vào khóa đang chọn" Binding="{Binding Reason}" Width="*"/>
+            <DataGridTextColumn Header="Lý do không đưa vào khóa đang chọn" Binding="{Binding Reason}" ElementStyle="{StaticResource WrapGridCellTextStyle}" Width="*" MinWidth="280"/>
           </DataGrid.Columns>
         </DataGrid>
       </Grid>

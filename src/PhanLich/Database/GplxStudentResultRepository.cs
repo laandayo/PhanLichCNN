@@ -69,6 +69,7 @@ public sealed class GplxStudentResultRepository : IStudentResultRepository
                     NgayCapCccdDisplay = !string.IsNullOrWhiteSpace(t.NgayCapCccdDisplay) ? t.NgayCapCccdDisplay : p.NgayCapCccdDisplay,
                     NgayNhanHoSo = t.NgayNhanHoSo ?? p.NgayNhanHoSo,
                     NgayNhanHoSoDisplay = !string.IsNullOrWhiteSpace(t.NgayNhanHoSoDisplay) ? t.NgayNhanHoSoDisplay : p.NgayNhanHoSoDisplay,
+                    GplxDaCoSummary = !string.IsNullOrWhiteSpace(t.GplxDaCoSummary) ? t.GplxDaCoSummary : p.GplxDaCoSummary,
                     ExistingSoGiayCNTN = t.ExistingSoGiayCNTN ?? p.ExistingSoGiayCNTN,
                     ExistingDiemLyThuyet = t.ExistingDiemLyThuyet ?? p.ExistingDiemLyThuyet,
                     ExistingDiemMoPhong = t.ExistingDiemMoPhong ?? p.ExistingDiemMoPhong,
@@ -388,6 +389,16 @@ public sealed class GplxStudentResultRepository : IStudentResultRepository
         AddFirstAvailable("HangDaoTao",
             ("hs", hsCols, "HangDaoTao"), ("lx", lxCols, "HangDaoTao"),
             ("hs", hsCols, "HangGPLX"), ("lx", lxCols, "HangGPLX"));
+        AddFirstAvailable("SoGPLXDaCo",
+            ("hs", hsCols, "SoGPLXDaCo"), ("lx", lxCols, "SoGPLXDaCo"),
+            ("hs", hsCols, "SoGPLX_DaCo"), ("lx", lxCols, "SoGPLX_DaCo"),
+            ("hs", hsCols, "SoGPLXHienCo"), ("lx", lxCols, "SoGPLXHienCo"),
+            ("hs", hsCols, "SoGPLXCu"), ("lx", lxCols, "SoGPLXCu"));
+        AddFirstAvailable("HangGPLXDaCo",
+            ("hs", hsCols, "HangGPLXDaCo"), ("lx", lxCols, "HangGPLXDaCo"),
+            ("hs", hsCols, "HangGPLX_DaCo"), ("lx", lxCols, "HangGPLX_DaCo"),
+            ("hs", hsCols, "HangGPLXHienCo"), ("lx", lxCols, "HangGPLXHienCo"),
+            ("hs", hsCols, "HangGPLXCu"), ("lx", lxCols, "HangGPLXCu"));
         AddFirstAvailable("SoGiayCNTN", ("hs", hsCols, "SoGiayCNTN"), ("lx", lxCols, "SoGiayCNTN"));
         AddFirstAvailable("DiemKQLyThuyet", ("hs", hsCols, "DiemKQLyThuyet"), ("lx", lxCols, "DiemKQLyThuyet"));
         AddFirstAvailable("DiemKQMoPhong", ("hs", hsCols, "DiemKQMoPhong"), ("lx", lxCols, "DiemKQMoPhong"));
@@ -477,7 +488,153 @@ public sealed class GplxStudentResultRepository : IStudentResultRepository
             }
         }
 
+        if (rows.Count > 0)
+        {
+            var childLicenses = await TryLoadChildExistingLicensesAsync(connection, courseId, whereClause, hasHoSo, ct);
+            if (childLicenses.Count > 0)
+            {
+                for (var i = 0; i < rows.Count; i++)
+                {
+                    var item = rows[i];
+                    if (childLicenses.TryGetValue(item.MaDK, out var licSummary) && !string.IsNullOrWhiteSpace(licSummary))
+                    {
+                        if (string.IsNullOrWhiteSpace(item.GplxDaCoSummary) || licSummary.Length > item.GplxDaCoSummary.Length)
+                            rows[i] = item with { GplxDaCoSummary = licSummary };
+                    }
+                }
+            }
+        }
+
         return rows;
+    }
+
+    private static async Task<Dictionary<string, string>> TryLoadChildExistingLicensesAsync(
+        SqlConnection connection,
+        string courseId,
+        string whereClause,
+        bool hasHoSo,
+        CancellationToken ct)
+    {
+        var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+        const string discoverChildTablesSql = """
+            SELECT DISTINCT t.name
+            FROM sys.tables t
+            JOIN sys.schemas s ON s.schema_id = t.schema_id
+            WHERE s.name = N'dbo'
+              AND t.name NOT IN (N'NguoiLX', N'NguoiLX_HoSo', N'KhoaHoc', N'GiaoVien', N'XeTap', N'KhoaHoc_GiaoVien', N'KhoaHoc_XeTap')
+              AND t.name NOT LIKE N'DM[_]%'
+              AND EXISTS (SELECT 1 FROM sys.columns c1 WHERE c1.object_id = t.object_id AND c1.name = N'MaDK')
+              AND (
+                  EXISTS (
+                      SELECT 1 FROM sys.columns c2
+                      WHERE c2.object_id = t.object_id
+                        AND (c2.name LIKE N'%GPLX%' OR c2.name LIKE N'%GiayPhep%' OR c2.name LIKE N'%BangLai%')
+                  )
+                  OR OBJECT_DEFINITION(OBJECT_ID(N'dbo.usp_QuangLA_PM4_ThuNhanHS_LoadThongTin')) LIKE N'%' + t.name + N'%'
+              );
+            """;
+
+        var candidateTables = new List<string>();
+        try
+        {
+            await using var dCmd = new SqlCommand(discoverChildTablesSql, connection) { CommandTimeout = 10 };
+            await using var dReader = await dCmd.ExecuteReaderAsync(ct);
+            while (await dReader.ReadAsync(ct))
+                candidateTables.Add(dReader.GetString(0));
+        }
+        catch (SqlException)
+        {
+            return result;
+        }
+
+        if (candidateTables.Count == 0)
+            return result;
+
+        var perStudentEntries = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+        var joinHoSo = hasHoSo ? "LEFT JOIN dbo.NguoiLX_HoSo hs ON hs.[MaDK] = lx.[MaDK]" : string.Empty;
+
+        foreach (var tbl in candidateTables)
+        {
+            try
+            {
+                var cols = await ReadScalarTableColumnsAsync(connection, tbl, ct);
+                if (!cols.Contains("MaDK")) continue;
+
+                var soCol = new[] { "SoGPLXDaCo", "SoGPLX", "So_GPLX", "MaGPLX", "SoGiayPhep" }.FirstOrDefault(cols.Contains);
+                var hangCol = new[] { "HangGPLXDaCo", "HangGPLX", "MaHangGPLX", "MaHang", "HangGiayPhep" }.FirstOrDefault(cols.Contains);
+                if (soCol is null && hangCol is null) continue;
+
+                var soExpr = soCol is not null ? $"CONVERT(nvarchar(100), ch.[{soCol}])" : "N''";
+                var hangExpr = hangCol is not null ? $"CONVERT(nvarchar(50), ch.[{hangCol}])" : "N''";
+                var activeFilter = cols.Contains("TrangThai")
+                    ? "AND (ch.[TrangThai] IS NULL OR CONVERT(nvarchar(10), ch.[TrangThai]) NOT IN (N'0', N'False'))"
+                    : string.Empty;
+
+                var sql = $"""
+                    SELECT ch.[MaDK], {soExpr} AS [SoGPLX], {hangExpr} AS [HangGPLX]
+                    FROM dbo.[{tbl}] ch
+                    JOIN dbo.NguoiLX lx ON lx.[MaDK] = ch.[MaDK]
+                    {joinHoSo}
+                    WHERE {whereClause} {activeFilter};
+                    """;
+
+                await using var cmd = new SqlCommand(sql, connection) { CommandTimeout = 15 };
+                cmd.Parameters.Add(new SqlParameter("@maKH", SqlDbType.VarChar, 50) { Value = courseId });
+                await using var reader = await cmd.ExecuteReaderAsync(ct);
+                while (await reader.ReadAsync(ct))
+                {
+                    var maDk = reader.IsDBNull(0) ? string.Empty : Convert.ToString(reader.GetValue(0), CultureInfo.InvariantCulture)?.Trim() ?? string.Empty;
+                    var rawSo = reader.IsDBNull(1) ? string.Empty : Convert.ToString(reader.GetValue(1), CultureInfo.InvariantCulture) ?? string.Empty;
+                    var rawHang = reader.IsDBNull(2) ? string.Empty : Convert.ToString(reader.GetValue(2), CultureInfo.InvariantCulture) ?? string.Empty;
+
+                    var formatted = FormatExistingLicensePair(rawHang, rawSo);
+                    if (string.IsNullOrWhiteSpace(maDk) || string.IsNullOrWhiteSpace(formatted))
+                        continue;
+
+                    if (!perStudentEntries.TryGetValue(maDk, out var list))
+                        perStudentEntries[maDk] = list = [];
+                    if (!list.Contains(formatted, StringComparer.OrdinalIgnoreCase))
+                        list.Add(formatted);
+                }
+            }
+            catch (SqlException)
+            {
+                // Ignore non-matching auxiliary tables safely
+            }
+        }
+
+        foreach (var kv in perStudentEntries)
+            result[kv.Key] = string.Join("; ", kv.Value);
+
+        return result;
+    }
+
+    public static string FormatExistingLicensePair(string? rawHang, string? rawSo)
+    {
+        var hangs = (rawHang ?? string.Empty)
+            .Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(s => !string.IsNullOrWhiteSpace(s) && s != "0")
+            .ToArray();
+
+        var sos = (rawSo ?? string.Empty)
+            .Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(s => !string.IsNullOrWhiteSpace(s) && s != "0")
+            .ToArray();
+
+        if (hangs.Length == 0 && sos.Length == 0)
+            return string.Empty;
+
+        if (hangs.Length > 0 && hangs.Length == sos.Length)
+        {
+            return string.Join("; ", hangs.Zip(sos, (h, s) => $"{h} ({s})"));
+        }
+
+        var hangPart = string.Join(", ", hangs);
+        var soPart = string.Join(", ", sos);
+        if (!string.IsNullOrEmpty(hangPart) && !string.IsNullOrEmpty(soPart))
+            return $"{hangPart} ({soPart})";
+        return !string.IsNullOrEmpty(hangPart) ? $"Hạng {hangPart}" : soPart;
     }
 
     private static bool IsPhotoPathColumnName(string colName)
@@ -1161,6 +1318,10 @@ public sealed class GplxStudentResultRepository : IStudentResultRepository
                     ngayNhanStr = fallbackMaDkDate.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
             }
 
+            var soGplxDaCo = ReadText("SoGPLXDaCo", "SoGPLX_DaCo", "GPLXDaCo", "SoGPLXHienCo", "SoGPLXCu");
+            var hangGplxDaCo = ReadText("HangGPLXDaCo", "HangGPLX_DaCo", "HangGPLXHienCo", "HangGPLXCu");
+            var gplxDaCoSummary = FormatExistingLicensePair(hangGplxDaCo, soGplxDaCo);
+
             list.Add(new CourseStudentRecord(
                 MaDK: maDK,
                 MaKH: courseId,
@@ -1189,7 +1350,8 @@ public sealed class GplxStudentResultRepository : IStudentResultRepository
                 NgayCapCccd: ngayCapDt,
                 NgayCapCccdDisplay: ngayCapStr,
                 NgayNhanHoSo: ngayNhanDt,
-                NgayNhanHoSoDisplay: ngayNhanStr));
+                NgayNhanHoSoDisplay: ngayNhanStr,
+                GplxDaCoSummary: gplxDaCoSummary));
         }
 
         return list;
