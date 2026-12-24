@@ -44,8 +44,15 @@ public sealed class StudentExamExcelService
             {
                 var map = TryMapFiveScoresColumns(band.Value.LeafHeaders);
                 list.Add(map is not null
-                    ? new ExcelSheetInspection(sheet.Name, lastRow, visible, true, "Đủ 5 cột điểm (Lý thuyết, Mô phỏng, Hình liên hoàn, Chữ chi, Lái xe trên đường)")
-                    : new ExcelSheetInspection(sheet.Name, lastRow, visible, false, "Chưa thấy đủ 5 cột điểm đào tạo"));
+                    ? new ExcelSheetInspection(
+                        sheet.Name,
+                        lastRow,
+                        visible,
+                        true,
+                        map.Value.ColChuChi > 0
+                            ? "Đủ 5 cột điểm (Lý thuyết, Mô phỏng, Hình liên hoàn, Chữ chi, Lái xe trên đường)"
+                            : "Đủ 4 cột điểm (không có Chữ chi — VD hạng CE)")
+                    : new ExcelSheetInspection(sheet.Name, lastRow, visible, false, "Chưa thấy đủ 4 hoặc 5 cột điểm đào tạo"));
             }
             else
             {
@@ -95,6 +102,21 @@ public sealed class StudentExamExcelService
             var currentSection = string.Empty;
             for (var r = bandEnd + 1; r <= lastRow; r++)
             {
+                if (IsHeaderAnchorRow(sheet, r, lastCol))
+                {
+                    var subBand = FindHeaderBandFromRow(sheet, r, r, lastRow, lastCol);
+                    if (subBand is not null)
+                    {
+                        var subCols = TryMapFiveScoresColumns(subBand.Value.LeafHeaders);
+                        if (subCols is not null)
+                        {
+                            (colName, colDob, colIdCard, colMaHv, colLyThuyet, colMoPhong, colHinh, colChuChi, colDuong) = subCols.Value;
+                            r = subBand.Value.BandEnd;
+                            continue;
+                        }
+                    }
+                }
+
                 var nameCell = sheet.Cell(r, colName);
                 var merged = nameCell.MergedRange();
                 if (merged is not null && merged.ColumnCount() > 1)
@@ -118,16 +140,18 @@ public sealed class StudentExamExcelService
                 if (string.IsNullOrWhiteSpace(fullName) || IsFooterOrBannerText(fullName))
                     continue;
 
-                var maHv = colMaHv > 0 ? GetCleanText(sheet.Cell(r, colMaHv)) : string.Empty;
-                var cccd = colIdCard > 0 ? GetCleanText(sheet.Cell(r, colIdCard)) : string.Empty;
-                var (dob, dobRaw) = colDob > 0 ? ReadDateCell(sheet.Cell(r, colDob)) : (null, string.Empty);
+                var maHv = colMaHv > 0 ? GetCleanText(EffectiveCell(sheet.Cell(r, colMaHv))) : string.Empty;
+                var cccd = colIdCard > 0 ? GetCleanText(EffectiveCell(sheet.Cell(r, colIdCard))) : string.Empty;
+                var (dob, dobRaw) = colDob > 0 ? ReadDateCell(EffectiveCell(sheet.Cell(r, colDob))) : (null, string.Empty);
 
                 var errors = new List<string>();
-                var dLyThuyet = ReadScoreCell(sheet.Cell(r, colLyThuyet), "Lý thuyết", errors);
-                var dMoPhong = ReadScoreCell(sheet.Cell(r, colMoPhong), "Mô phỏng", errors);
-                var dHinh = ReadScoreCell(sheet.Cell(r, colHinh), "Hình liên hoàn", errors);
-                var dChuChi = ReadScoreCell(sheet.Cell(r, colChuChi), "Chữ chi", errors);
-                var dDuong = ReadScoreCell(sheet.Cell(r, colDuong), "Lái xe trên đường", errors);
+                var dLyThuyet = ReadScoreCell(EffectiveCell(sheet.Cell(r, colLyThuyet)), "Lý thuyết", errors);
+                var dMoPhong = ReadScoreCell(EffectiveCell(sheet.Cell(r, colMoPhong)), "Mô phỏng", errors);
+                var dHinh = ReadScoreCell(EffectiveCell(sheet.Cell(r, colHinh)), "Hình liên hoàn", errors);
+                var dChuChi = colChuChi > 0
+                    ? ReadScoreCell(EffectiveCell(sheet.Cell(r, colChuChi)), "Chữ chi", errors)
+                    : null;
+                var dDuong = ReadScoreCell(EffectiveCell(sheet.Cell(r, colDuong)), "Lái xe trên đường", errors);
 
                 if (dLyThuyet is null && dMoPhong is null && dHinh is null && dChuChi is null && dDuong is null &&
                     dob is null && string.IsNullOrWhiteSpace(cccd) && string.IsNullOrWhiteSpace(maHv))
@@ -149,7 +173,8 @@ public sealed class StudentExamExcelService
                     DiemHinh: dHinh,
                     DiemChuChi: dChuChi,
                     DiemDuong: dDuong,
-                    ParseError: errors.Count > 0 ? string.Join("; ", errors) : null));
+                    ParseError: errors.Count > 0 ? string.Join("; ", errors) : null,
+                    HasChuChiColumn: colChuChi > 0));
             }
         }
 
@@ -157,7 +182,7 @@ public sealed class StudentExamExcelService
         {
             var sheetHint = filterSet is not null ? $" trên sheet '{string.Join(", ", filterSet)}'" : string.Empty;
             throw new InvalidDataException(
-                $"Không tìm thấy bảng điểm 5 môn hợp lệ{sheetHint} (cần có cột Họ và tên cùng đủ 5 cột: Lý thuyết, Mô phỏng, Hình liên hoàn, Chữ chi, Lái xe trên đường).");
+                $"Không tìm thấy bảng điểm 4 hoặc 5 cột hợp lệ{sheetHint} (cần có cột Họ và tên cùng các cột: Lý thuyết, Mô phỏng, Hình liên hoàn, [Chữ chi nếu có], Lái xe trên đường).");
         }
 
         return results;
@@ -360,7 +385,7 @@ public sealed class StudentExamExcelService
             h.Contains("thuc hanh duong") ||
             (h.Contains("duong") && !h.Contains("quang duong") && !h.Contains("ket qua")));
 
-        if (colName == 0 || colLyThuyet == 0 || colMoPhong == 0 || colHinh == 0 || colChuChi == 0 || colDuong == 0)
+        if (colName == 0 || colLyThuyet == 0 || colMoPhong == 0 || colHinh == 0 || colDuong == 0)
             return null;
 
         return (colName, colDob, colIdCard, colMaHv, colLyThuyet, colMoPhong, colHinh, colChuChi, colDuong);
@@ -404,30 +429,51 @@ public sealed class StudentExamExcelService
         }
     }
 
+    private static bool IsHeaderAnchorRow(IXLWorksheet sheet, int row, int lastCol)
+    {
+        var matchedHeaderTokens = 0;
+        for (var c = 1; c <= lastCol; c++)
+        {
+            var rawCell = sheet.Cell(row, c);
+            var merged = rawCell.MergedRange();
+            if (merged is not null && merged.FirstRow().RowNumber() != row)
+                continue;
+
+            var cell = merged?.FirstCell() ?? rawCell;
+            var norm = NormalizeHeaderKey(GetCleanText(cell));
+            if (string.IsNullOrEmpty(norm) || norm.Length > 45)
+                continue;
+
+            if (norm.Contains("ho va ten") || norm.Contains("ten hoc sinh") || norm.Contains("ten hoc vien") ||
+                norm.Contains("sinh ngay") || norm.Contains("ngay sinh") ||
+                norm.Contains("so cccd") || norm.Contains("so cmnd") ||
+                norm.Contains("ma hoc vien") || norm.Contains("ma hv"))
+            {
+                matchedHeaderTokens++;
+            }
+        }
+        return matchedHeaderTokens >= 2;
+    }
+
     private static (int BandStart, int BandEnd, Dictionary<int, string> LeafHeaders, Dictionary<int, string> GroupHeaders)? FindHeaderBand(
         IXLWorksheet sheet,
         int lastRow,
+        int lastCol) =>
+        FindHeaderBandFromRow(sheet, 1, Math.Min(lastRow, 35), lastRow, lastCol);
+
+    private static (int BandStart, int BandEnd, Dictionary<int, string> LeafHeaders, Dictionary<int, string> GroupHeaders)? FindHeaderBandFromRow(
+        IXLWorksheet sheet,
+        int startRow,
+        int maxScanRow,
+        int lastRow,
         int lastCol)
     {
-        var maxScanRow = Math.Min(lastRow, 35);
         var anchorRow = 0;
+        var clampedMax = Math.Min(lastRow, maxScanRow);
 
-        for (var r = 1; r <= maxScanRow; r++)
+        for (var r = startRow; r <= clampedMax; r++)
         {
-            var matchedHeaderTokens = 0;
-            for (var c = 1; c <= lastCol; c++)
-            {
-                var cell = EffectiveCell(sheet.Cell(r, c));
-                var norm = NormalizeHeaderKey(GetCleanText(cell));
-                if (norm.Contains("ho va ten") || norm.Contains("ten hoc sinh") || norm.Contains("ten hoc vien") ||
-                    norm.Contains("sinh ngay") || norm.Contains("ngay sinh") ||
-                    norm.Contains("so cccd") || norm.Contains("so cmnd") ||
-                    norm.Contains("ma hoc vien") || norm.Contains("ma hv"))
-                {
-                    matchedHeaderTokens++;
-                }
-            }
-            if (matchedHeaderTokens >= 2)
+            if (IsHeaderAnchorRow(sheet, r, lastCol))
             {
                 anchorRow = r;
                 break;
@@ -436,7 +482,7 @@ public sealed class StudentExamExcelService
 
         if (anchorRow == 0) return null;
 
-        var bandStart = Math.Max(1, anchorRow - 1);
+        var bandStart = startRow > 1 ? anchorRow : Math.Max(1, anchorRow - 1);
         var bandEnd = anchorRow;
 
         for (var c = 1; c <= lastCol; c++)
@@ -518,6 +564,12 @@ public sealed class StudentExamExcelService
                 if (merged is not null && merged.ColumnCount() > 1)
                 {
                     if (!groupParts.Contains(norm)) groupParts.Add(norm);
+                    // A horizontal merge that reaches the bottom of the header band (e.g. J383:K384 "Lái xe trên đường" on CEK18)
+                    // represents a leaf score column spanning multiple physical columns.
+                    if (merged.LastRow().RowNumber() == bandEnd && c == merged.FirstColumn().ColumnNumber())
+                    {
+                        if (!leafParts.Contains(norm)) leafParts.Add(norm);
+                    }
                 }
                 else
                 {

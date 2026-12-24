@@ -111,7 +111,8 @@ public sealed record ExcelFiveScoresRow(
     double? DiemHinh,
     double? DiemChuChi,
     double? DiemDuong,
-    string? ParseError = null);
+    string? ParseError = null,
+    bool HasChuChiColumn = true);
 
 public sealed record ExcelDatDistanceRow(
     string SheetName,
@@ -188,9 +189,28 @@ public sealed class StudentExamPreviewRow : INotifyPropertyChanged
     private string _datMatchBadge = "—";
     private string _issuesText = "Chưa nạp 2 file Excel.";
     private bool _suppressAutoReevaluate;
+    private bool _isChuChiOptional;
 
     public int Stt { get; init; }
     public CourseStudentRecord Student { get; init; } = null!;
+    public bool IsChuChiOptional => _isChuChiOptional || IsChuChiNotApplicable(HangDaoTao);
+
+    public static bool IsChuChiNotApplicable(string? hangDaoTao)
+    {
+        if (string.IsNullOrWhiteSpace(hangDaoTao)) return false;
+        var norm = hangDaoTao.Trim().ToUpperInvariant();
+        if (norm is "CE" or "C1E" or "BE" or "D1E" or "D2E" or "DE") return true;
+        if (norm.EndsWith("-CE", StringComparison.Ordinal) ||
+            norm.EndsWith("-C1E", StringComparison.Ordinal) ||
+            norm.EndsWith("-BE", StringComparison.Ordinal) ||
+            norm.EndsWith("-D1E", StringComparison.Ordinal) ||
+            norm.EndsWith("-D2E", StringComparison.Ordinal) ||
+            norm.EndsWith("-DE", StringComparison.Ordinal))
+        {
+            return true;
+        }
+        return Regex.IsMatch(norm, @"(^|[^A-Z0-9])(CE|C1E|BE|D1E|D2E|DE)(K\d+.*|[^A-Z0-9]|$)");
+    }
     public string MaDK => Student.MaDK;
     public string HoVaTen => Student.HoVaTen;
     public string NgaySinhDisplay => Student.NgaySinhDisplay;
@@ -352,6 +372,7 @@ public sealed class StudentExamPreviewRow : INotifyPropertyChanged
 
         HasScoreFileMatch = true;
         ScoreMatchBadge = matchBadge;
+        _isChuChiOptional = IsChuChiNotApplicable(Student.HangDaoTao) || !scoreRow.HasChuChiColumn;
         DiemLyThuyetInput = FormatNumber(scoreRow.DiemLyThuyet, roundToOneDecimal);
         DiemMoPhongInput = FormatNumber(scoreRow.DiemMoPhong, roundToOneDecimal);
         DiemHinhInput = FormatNumber(scoreRow.DiemHinh, roundToOneDecimal);
@@ -418,7 +439,15 @@ public sealed class StudentExamPreviewRow : INotifyPropertyChanged
         CheckNonNegative(DiemLyThuyet, _diemLyThuyetInput, "Điểm Lý thuyết", valueErrors);
         CheckNonNegative(DiemMoPhong, _diemMoPhongInput, "Điểm Mô phỏng", valueErrors);
         CheckNonNegative(DiemHinh, _diemHinhInput, "Điểm Hình liên hoàn", valueErrors);
-        CheckNonNegative(DiemChuChi, _diemChuChiInput, "Điểm Chữ chi", valueErrors);
+        if (IsChuChiOptional)
+        {
+            if (!string.IsNullOrWhiteSpace(_diemChuChiInput))
+                CheckNonNegative(DiemChuChi, _diemChuChiInput, "Điểm Chữ chi", valueErrors);
+        }
+        else
+        {
+            CheckNonNegative(DiemChuChi, _diemChuChiInput, "Điểm Chữ chi", valueErrors);
+        }
         CheckNonNegative(DiemDuong, _diemDuongInput, "Điểm Lái xe trên đường", valueErrors);
         CheckNonNegative(GioDuong, _gioDuongInput, "Giờ thực hành đường (DAT)", valueErrors);
         CheckNonNegative(KmDuong, _kmDuongInput, "Km thực hành đường (DAT)", valueErrors);

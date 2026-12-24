@@ -196,6 +196,34 @@ public sealed class GplxStudentAdmissionRepository : IStudentAdmissionRepository
                     ? row.NoiCapCode.Trim()
                     : (row.MatchedDvhc?.MaDVQL ?? "44");
                 var gioiTinhCode = !string.IsNullOrWhiteSpace(row.GioiTinhSqlCode) ? row.GioiTinhSqlCode : "M";
+                var isUpgrade = options.AutoFillUpgradePlaceholders || UpgradeCourseHelper.IsUpgradeCourse(options.HangDaoTao);
+
+                var soNamLx = 0;
+                var soKmLx = 0;
+                var giayTo = string.IsNullOrWhiteSpace(options.GiayTo) ? "1,2,3," : options.GiayTo;
+                var soGplxDaCo = string.Empty;
+                var hangGplxDaCo = string.Empty;
+                var ngayTtSql = string.Empty;
+                var ngayCapGplxSql = string.Empty;
+                var ngayHhSql = string.Empty;
+                var dvCapGplx = string.Empty;
+
+                if (isUpgrade)
+                {
+                    soNamLx = Math.Max(options.UpgradeSoNamLaiXe, 1);
+                    soKmLx = Math.Max(options.UpgradeSoKmLaiXe, 1000);
+                    hangGplxDaCo = !string.IsNullOrWhiteSpace(options.UpgradeHangGplxDaCo)
+                        ? options.UpgradeHangGplxDaCo.Trim()
+                        : UpgradeCourseHelper.ExtractSourceLicenseClass(options.HangDaoTao);
+                    dvCapGplx = !string.IsNullOrWhiteSpace(options.UpgradeDvCapGplx)
+                        ? options.UpgradeDvCapGplx.Trim()
+                        : "44";
+                    soGplxDaCo = UpgradeCourseHelper.BuildPlaceholderGplxNumber(row.SoCCCD, dvCapGplx);
+                    (ngayTtSql, ngayCapGplxSql, ngayHhSql) = UpgradeCourseHelper.BuildPlaceholderGplxDates(DateTime.Today, soNamLx);
+                    giayTo = string.IsNullOrWhiteSpace(options.GiayTo) || options.GiayTo == "1,2,3,"
+                        ? "1,2,3,4,5,"
+                        : options.GiayTo;
+                }
 
                 await using var cmd = new SqlCommand("dbo.usp_QuangLA_PM4_ThuNhanHS_ThemMoiCapNhat", connection, transaction)
                 {
@@ -224,15 +252,15 @@ public sealed class GplxStudentAdmissionRepository : IStudentAdmissionRepository
                     ["@p_ChiTiet_TT"] = string.Empty,
                     ["@p_MaDVHC_CT"] = dvhcCode,
                     ["@p_ChiTiet_CT"] = string.Empty,
-                    ["@p_SoNamLX"] = 0,
-                    ["@p_SoKmLX"] = 0,
-                    ["@p_GiayTo"] = string.IsNullOrWhiteSpace(options.GiayTo) ? "1,2,3," : options.GiayTo,
-                    ["@p_SoGPLXDaCo"] = string.Empty,
-                    ["@p_HangGPLXDaCo"] = string.Empty,
-                    ["@p_NgayTTGPLXDaCo"] = string.Empty,
-                    ["@p_NgayCapGPLXDaCo"] = string.Empty,
-                    ["@p_NgayHHGPLXDaCo"] = string.Empty,
-                    ["@p_DVCapGPLXDaCo"] = string.Empty,
+                    ["@p_SoNamLX"] = soNamLx,
+                    ["@p_SoKmLX"] = soKmLx,
+                    ["@p_GiayTo"] = giayTo,
+                    ["@p_SoGPLXDaCo"] = soGplxDaCo,
+                    ["@p_HangGPLXDaCo"] = hangGplxDaCo,
+                    ["@p_NgayTTGPLXDaCo"] = ngayTtSql,
+                    ["@p_NgayCapGPLXDaCo"] = ngayCapGplxSql,
+                    ["@p_NgayHHGPLXDaCo"] = ngayHhSql,
+                    ["@p_DVCapGPLXDaCo"] = dvCapGplx,
                     ["@p_NoiCapGPLXDaCo"] = string.Empty,
                     ["@p_GhiChu"] = row.GhiChu ?? string.Empty,
                     ["@p_CHON_IN_GPLX"] = string.IsNullOrWhiteSpace(options.ChonInGplx) ? "1" : options.ChonInGplx,
@@ -296,8 +324,11 @@ public sealed class GplxStudentAdmissionRepository : IStudentAdmissionRepository
 
                 if (!verifiedInDb)
                 {
+                    var extraHint = outVal == -4
+                        ? " Gợi ý (mã -4): Kiểm tra điều kiện nâng hạng (Số năm lái xe, Số km lái xe tối thiểu — VD 50000, và thông tin GPLX hiện có)."
+                        : " Hãy kiểm tra CCCD hoặc Số hồ sơ có bị trùng trên hệ thống không.";
                     throw new InvalidOperationException(
-                        $"Không tạo được hồ sơ #{row.SoHoSo} — {fullName} (CCCD: {row.SoCCCD}, mã trả về @p_out={outVal}). Hãy kiểm tra CCCD hoặc Số hồ sơ có bị trùng trên hệ thống không.");
+                        $"Không tạo được hồ sơ #{row.SoHoSo} — {fullName} (CCCD: {row.SoCCCD}, mã trả về @p_out={outVal}).{extraHint}");
                 }
 
                 progress?.Report((i + 1, total, fullName));

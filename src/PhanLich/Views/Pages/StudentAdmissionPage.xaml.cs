@@ -103,6 +103,16 @@ public partial class StudentAdmissionPage : UserControl
             UppercaseNameCheck.IsChecked = Vm.UppercaseFullNames;
             AutoReseqSoHoSoCheck.IsChecked = Vm.AutoResequenceSoHoSoOnSort;
 
+            UpgradePlaceholderPanel.Visibility = Vm.IsUpgradeCourse ? Visibility.Visible : Visibility.Collapsed;
+            if (!UpgradeHangDaCoBox.IsKeyboardFocusWithin)
+                UpgradeHangDaCoBox.Text = Vm.UpgradeHangGplxDaCo;
+            if (!UpgradeSoNamBox.IsKeyboardFocusWithin)
+                UpgradeSoNamBox.Text = Vm.UpgradeSoNamLaiXe.ToString(CultureInfo.InvariantCulture);
+            if (!UpgradeSoKmBox.IsKeyboardFocusWithin)
+                UpgradeSoKmBox.Text = Vm.UpgradeSoKmLaiXe.ToString(CultureInfo.InvariantCulture);
+            if (!UpgradeDvCapBox.IsKeyboardFocusWithin)
+                UpgradeDvCapBox.Text = Vm.UpgradeDvCapGplx;
+
             if (Vm.CourseMetadata is AdmissionCourseMetadata meta)
             {
                 var capText = meta.MaxStudents is int m ? $"{meta.ExistingStudentCount}/{m} HV" : $"{meta.ExistingStudentCount} HV";
@@ -331,6 +341,23 @@ public partial class StudentAdmissionPage : UserControl
         if (!IsLoaded || _syncingUi) return;
         Vm.SelectedHangGPLX = HangGplxBox.Text;
         Vm.SelectedHangDaoTao = HangDaoTaoBox.Text;
+    }
+
+    private void UpgradePlaceholderBoxes_LostFocus(object sender, RoutedEventArgs e)
+    {
+        if (!IsLoaded || _syncingUi) return;
+        SyncUpgradePlaceholdersFromUi();
+    }
+
+    private void SyncUpgradePlaceholdersFromUi()
+    {
+        Vm.UpgradeHangGplxDaCo = UpgradeHangDaCoBox.Text;
+        if (int.TryParse(UpgradeSoNamBox.Text?.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var years) && years > 0)
+            Vm.UpgradeSoNamLaiXe = years;
+        if (int.TryParse(UpgradeSoKmBox.Text?.Trim().Replace(".", "").Replace(",", ""), NumberStyles.Integer, CultureInfo.InvariantCulture, out var km) && km >= 1000)
+            Vm.UpgradeSoKmLaiXe = km;
+        if (!string.IsNullOrWhiteSpace(UpgradeDvCapBox.Text))
+            Vm.UpgradeDvCapGplx = UpgradeDvCapBox.Text.Trim();
     }
 
     private void DefaultNgayCapBox_LostFocus(object sender, RoutedEventArgs e)
@@ -597,6 +624,8 @@ public partial class StudentAdmissionPage : UserControl
         Vm.DefaultNgayCapText = DefaultNgayCapBox.Text;
         Vm.SelectedHangGPLX = HangGplxBox.Text;
         Vm.SelectedHangDaoTao = HangDaoTaoBox.Text;
+        if (Vm.IsUpgradeCourse)
+            SyncUpgradePlaceholdersFromUi();
         Vm.ReevaluateAllRows(autoSelectValid: false);
 
         var selected = Vm.PreviewRows.Where(r => r.IsSelectedToImport).ToList();
@@ -612,6 +641,9 @@ public partial class StudentAdmissionPage : UserControl
         var forcedWarningLine = forcedRedCount > 0
             ? $"\n• ⚠ LƯU Ý: Bạn đang chủ động tích gộp {forcedRedCount} hồ sơ báo đỏ (dưới tuổi / có sai sót) để nhập chung luôn!"
             : string.Empty;
+        var upgradeLine = Vm.IsUpgradeCourse
+            ? $"\n• 🔼 Placeholder Nâng hạng: Hạng cũ={Vm.UpgradeHangGplxDaCo}, Số năm={Vm.UpgradeSoNamLaiXe}, Số km={Vm.UpgradeSoKmLaiXe:N0}, ĐV cấp={Vm.UpgradeDvCapGplx}, Ngày TT < Ngày cấp, Nơi cấp NN để trống"
+            : string.Empty;
         var capacityLine = Vm.CourseMetadata?.MaxStudents is int max
             ? $"\n• Sĩ số sau khi nhập: {Vm.CourseMetadata.ExistingStudentCount + selected.Count}/{max} học viên"
             : $"\n• Sĩ số sau khi nhập: {(Vm.CourseMetadata?.ExistingStudentCount ?? 0) + selected.Count} học viên";
@@ -622,6 +654,7 @@ public partial class StudentAdmissionPage : UserControl
             $"• Hạng GPLX / Hệ đào tạo: {Vm.SelectedHangGPLX} / {Vm.SelectedHangDaoTao}\n" +
             $"• Dải Số hồ sơ: {firstShs} → {lastShs}" +
             capacityLine +
+            upgradeLine +
             forcedWarningLine + "\n" +
             $"• Dữ liệu được ghi trong 1 Transaction nguyên tử (nếu SQL Server từ chối bất kỳ dòng nào sẽ tự hoàn tác toàn bộ).";
 

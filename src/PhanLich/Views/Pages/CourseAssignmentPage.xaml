@@ -27,7 +27,7 @@
     <!-- Row 1: Expandable Filter Window &amp; Quick Navigation -->
     <Expander Grid.Row="1"
               Style="{StaticResource CardExpanderStyle}"
-              IsExpanded="False"
+              IsExpanded="True"
               Margin="0,0,0,8">
       <Expander.Header>
         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
@@ -95,8 +95,8 @@
               <DataGridTextColumn Header="Mã GV" Binding="{Binding MaGV}" Width="76"/>
               <DataGridTextColumn Header="Họ tên giáo viên" Binding="{Binding TenGV}" Width="*"/>
               <DataGridTextColumn Header="Hạng" Binding="{Binding LoaiHinh}" Width="54"/>
-              <DataGridTextColumn Header="Lịch Giáo viên" Binding="{Binding WorkStatusText}" Width="125"/>
-              <DataGridTextColumn Header="Lịch Xe tập" Binding="{Binding VehicleStatusText}" Width="120"/>
+              <DataGridTextColumn Header="Lịch Giáo viên" Binding="{Binding WorkStatusText}" Width="185"/>
+              <DataGridTextColumn Header="Lịch Xe tập" Binding="{Binding VehicleStatusText}" Width="185"/>
             </DataGrid.Columns>
           </DataGrid>
         </DockPanel>

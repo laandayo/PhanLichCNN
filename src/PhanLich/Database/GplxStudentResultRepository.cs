@@ -139,7 +139,10 @@ public sealed class GplxStudentResultRepository : IStudentResultRepository
                 cmd.Parameters.Add(new SqlParameter("@DiemKQThucHanh", SqlDbType.Float) { Value = row.DiemDuong!.Value });
                 cmd.Parameters.Add(new SqlParameter("@DiemKQMoPhong", SqlDbType.Float) { Value = row.DiemMoPhong!.Value });
                 cmd.Parameters.Add(new SqlParameter("@DiemKQHinh", SqlDbType.Float) { Value = row.DiemHinh!.Value });
-                cmd.Parameters.Add(new SqlParameter("@DiemKQTienLui", SqlDbType.Float) { Value = row.DiemChuChi!.Value });
+                cmd.Parameters.Add(new SqlParameter("@DiemKQTienLui", SqlDbType.Float)
+                {
+                    Value = row.DiemChuChi.HasValue ? row.DiemChuChi.Value : DBNull.Value
+                });
 
                 cmd.Parameters.Add(new SqlParameter("@TGThucHanhDuong", SqlDbType.Float) { Value = row.GioDuong!.Value });
                 cmd.Parameters.Add(new SqlParameter("@TGThucHanhHinh", SqlDbType.Float) { Value = commonParameters.ThoiGianThucHanhHinhGio });

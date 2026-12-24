@@ -415,6 +415,30 @@ public sealed class StudentAdmissionTests
         Assert.Equal(1, vm.ExistingAuditSummary.HasOtherLicenseCount);
     }
 
+    [Fact]
+    public void UpgradeCourseHelper_DetectsUpgradeExtractsSourceClassAndBuildsValidPlaceholders()
+    {
+        Assert.True(UpgradeCourseHelper.IsUpgradeCourse("Cm-Dm"));
+        Assert.True(UpgradeCourseHelper.IsUpgradeCourse("C-CE"));
+        Assert.False(UpgradeCourseHelper.IsUpgradeCourse("C1"));
+        Assert.False(UpgradeCourseHelper.IsUpgradeCourse(""));
+
+        Assert.Equal("Cm", UpgradeCourseHelper.ExtractSourceLicenseClass("Cm-Dm"));
+        Assert.Equal("C", UpgradeCourseHelper.ExtractSourceLicenseClass("C-CE"));
+        Assert.Equal(string.Empty, UpgradeCourseHelper.ExtractSourceLicenseClass("B01"));
+
+        var gplxNo = UpgradeCourseHelper.BuildPlaceholderGplxNumber("044204003520", "44");
+        Assert.Equal(12, gplxNo.Length);
+        Assert.Equal("440204003520", gplxNo);
+
+        var (ngayTt, ngayCap, ngayHh) = UpgradeCourseHelper.BuildPlaceholderGplxDates(new DateTime(2026, 12, 24), 5);
+        Assert.Equal("20211223", ngayTt);
+        Assert.Equal("20211224", ngayCap);
+        Assert.Equal("20311224", ngayHh);
+        Assert.True(string.CompareOrdinal(ngayTt, ngayCap) < 0);
+        Assert.True(string.CompareOrdinal(ngayCap, ngayHh) < 0);
+    }
+
     private sealed class FakeAdmissionRepository : IStudentAdmissionRepository
     {
         public int LastWrittenCount { get; private set; }

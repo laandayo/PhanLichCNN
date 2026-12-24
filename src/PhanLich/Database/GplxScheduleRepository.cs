@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Data;
 using System.Globalization;
 using Microsoft.Data.SqlClient;
@@ -419,20 +418,25 @@ public sealed class GplxScheduleRepository : IScheduleRepository
             foreach (var row in rows)
             {
                 await EnsureCurrentTeacherAssignmentAsync(connection, transaction, row, cancellationToken);
-                var teacherWarning = await RunWarningProcedureAsync(
-                    connection,
-                    transaction,
-                    "dbo.usp_CheckWarningLichLVGiaoVien",
-                    row.MaKH,
-                    "@MaGV",
-                    row.MaGV,
-                    row.NgayBD!.Value,
-                    row.NgayKT!.Value,
-                    "@MaLichLV",
-                    0,
-                    cancellationToken);
-                if (teacherWarning is not null)
-                    throw new InvalidOperationException($"Dòng {row.RowNumber} (GV {row.MaGV}): {teacherWarning}");
+                const string teacherWorkConflictSql = """
+                    SELECT TOP 1 kg.MaKH + N' (' + CONVERT(nvarchar(16), kg.NgayBD, 120) + N' -> ' + CONVERT(nvarchar(16), kg.NgayKT, 120) + N')'
+                    FROM dbo.KhoaHoc_GiaoVien kg
+                    WHERE kg.MaGV = @MaGV
+                      AND kg.IsKhoaHocGiaoVien = 0
+                      AND kg.TrangThai = 1
+                      AND kg.NgayBD IS NOT NULL
+                      AND kg.NgayKT IS NOT NULL
+                      AND NOT (@NgayKT <= kg.NgayBD OR @NgayBD >= kg.NgayKT);
+                    """;
+                await using (var conflictCmd = new SqlCommand(teacherWorkConflictSql, connection, transaction))
+                {
+                    conflictCmd.Parameters.Add("@MaGV", SqlDbType.VarChar, 8).Value = row.MaGV;
+                    conflictCmd.Parameters.Add("@NgayBD", SqlDbType.DateTime).Value = row.NgayBD!.Value;
+                    conflictCmd.Parameters.Add("@NgayKT", SqlDbType.DateTime).Value = row.NgayKT!.Value;
+                    var conflict = await conflictCmd.ExecuteScalarAsync(cancellationToken);
+                    if (conflict is string detail && !string.IsNullOrWhiteSpace(detail))
+                        throw new InvalidOperationException($"Dòng {row.RowNumber}: Giáo viên {row.MaGV} đã có lịch làm việc trùng giờ ở khóa {detail}.");
+                }
 
                 await InsertTeacherWorkScheduleAsync(connection, transaction, row, safeActor, cancellationToken);
             }
@@ -540,20 +544,25 @@ public sealed class GplxScheduleRepository : IScheduleRepository
         bool blockTeacherVehicleConflict,
         CancellationToken cancellationToken)
     {
-        var vehicleWarning = await RunWarningProcedureAsync(
-            connection,
-            transaction,
-            "dbo.usp_CheckWarningLichLSDXeTap",
-            row.MaKH,
-            "@BienSoXe",
-            row.BienSoXe,
-            row.NgayBD!.Value,
-            row.NgayKT!.Value,
-            "@MaLichSD",
-            0,
-            cancellationToken);
-        if (vehicleWarning is not null)
-            throw new InvalidOperationException($"Dòng {row.RowNumber} ({row.BienSoXe}): {vehicleWarning}");
+        const string vehicleConflictSql = """
+            SELECT TOP 1 kx.MaKH + N' (' + CONVERT(nvarchar(16), kx.NgayBD, 120) + N' -> ' + CONVERT(nvarchar(16), kx.NgayKT, 120) + N')'
+            FROM dbo.KhoaHoc_XeTap kx
+            WHERE kx.BienSoXe = @BienSoXe
+              AND kx.IsKhoaHocXeTap = 0
+              AND kx.TrangThai = 1
+              AND kx.NgayBD IS NOT NULL
+              AND kx.NgayKT IS NOT NULL
+              AND NOT (@NgayKT <= kx.NgayBD OR @NgayBD >= kx.NgayKT);
+            """;
+        await using (var vehicleCommand = new SqlCommand(vehicleConflictSql, connection, transaction))
+        {
+            vehicleCommand.Parameters.Add("@BienSoXe", SqlDbType.VarChar, 10).Value = row.BienSoXe;
+            vehicleCommand.Parameters.Add("@NgayBD", SqlDbType.DateTime).Value = row.NgayBD!.Value;
+            vehicleCommand.Parameters.Add("@NgayKT", SqlDbType.DateTime).Value = row.NgayKT!.Value;
+            var vehicleConflict = await vehicleCommand.ExecuteScalarAsync(cancellationToken);
+            if (vehicleConflict is string vehicleDetail && !string.IsNullOrWhiteSpace(vehicleDetail))
+                throw new InvalidOperationException($"Dòng {row.RowNumber} ({row.BienSoXe}): Xe tập đã có lịch sử dụng trùng giờ ở khóa {vehicleDetail}.");
+        }
 
         if (blockTeacherVehicleConflict)
         {
@@ -584,60 +593,6 @@ public sealed class GplxScheduleRepository : IScheduleRepository
         return trimmed.Equals("1", StringComparison.OrdinalIgnoreCase) ||
                trimmed.Equals("OK", StringComparison.OrdinalIgnoreCase) ||
                trimmed.Equals("VALID", StringComparison.OrdinalIgnoreCase);
-    }
-
-    private static async Task<string?> RunWarningProcedureAsync(
-        SqlConnection connection,
-        SqlTransaction transaction,
-        string procedure,
-        string maKH,
-        string resourceParameter,
-        string resourceValue,
-        DateTime ngayBD,
-        DateTime ngayKT,
-        string identityParameter,
-        int identityValue,
-        CancellationToken cancellationToken)
-    {
-        await using var command = new SqlCommand(procedure, connection, transaction)
-        {
-            CommandType = CommandType.StoredProcedure,
-            CommandTimeout = 60
-        };
-        command.Parameters.Add("@MaKH", SqlDbType.VarChar, 25).Value = maKH;
-        command.Parameters.Add(resourceParameter, SqlDbType.VarChar, resourceParameter == "@MaGV" ? 8 : 25).Value = resourceValue;
-        command.Parameters.Add("@NgayBD", SqlDbType.DateTime).Value = ngayBD;
-        command.Parameters.Add("@NgayKT", SqlDbType.DateTime).Value = ngayKT;
-        command.Parameters.Add(identityParameter, SqlDbType.Int).Value = identityValue;
-
-        var outputs = new ConcurrentQueue<string>();
-        SqlInfoMessageEventHandler infoHandler = (_, e) =>
-        {
-            if (!string.IsNullOrWhiteSpace(e.Message)) outputs.Enqueue(e.Message.Trim());
-        };
-        connection.InfoMessage += infoHandler;
-        try
-        {
-            await using var reader = await command.ExecuteReaderAsync(cancellationToken);
-            do
-            {
-                while (await reader.ReadAsync(cancellationToken))
-                {
-                    for (var i = 0; i < reader.FieldCount; i++)
-                    {
-                        if (reader.IsDBNull(i)) continue;
-                        var raw = Convert.ToString(reader.GetValue(i), CultureInfo.InvariantCulture);
-                        if (!string.IsNullOrWhiteSpace(raw)) outputs.Enqueue(raw.Trim());
-                    }
-                }
-            } while (await reader.NextResultAsync(cancellationToken));
-        }
-        finally
-        {
-            connection.InfoMessage -= infoHandler;
-        }
-
-        return outputs.FirstOrDefault(value => !IsSuccessWarningCode(value));
     }
 
     private static async Task InsertScheduleAsync(

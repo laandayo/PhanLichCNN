@@ -109,6 +109,42 @@ public enum AdmissionSortMode
     ProvinceAndWard
 }
 
+public static class UpgradeCourseHelper
+{
+    public static bool IsUpgradeCourse(string? hangDaoTao) =>
+        !string.IsNullOrWhiteSpace(hangDaoTao) && hangDaoTao.Contains('-');
+
+    public static string ExtractSourceLicenseClass(string? hangDaoTao)
+    {
+        if (!IsUpgradeCourse(hangDaoTao)) return string.Empty;
+        var idx = hangDaoTao!.IndexOf('-');
+        return idx > 0 ? hangDaoTao[..idx].Trim() : string.Empty;
+    }
+
+    public static string BuildPlaceholderGplxNumber(string? soCccd, string? dvCapCode = "44")
+    {
+        var prefixDigits = new string((dvCapCode ?? string.Empty).Where(char.IsDigit).ToArray());
+        var prefix = prefixDigits.Length >= 2 ? prefixDigits[..2] : prefixDigits.PadLeft(2, '0');
+        if (prefix == "00") prefix = "44";
+
+        var cccdDigits = new string((soCccd ?? string.Empty).Where(char.IsDigit).ToArray());
+        var last9 = cccdDigits.Length >= 9 ? cccdDigits[^9..] : cccdDigits.PadLeft(9, '0');
+        return $"{prefix}0{last9}";
+    }
+
+    public static (string NgayTT, string NgayCap, string NgayHH) BuildPlaceholderGplxDates(DateTime referenceDate, int soNamLaiXe)
+    {
+        var years = Math.Max(soNamLaiXe, 5);
+        var ngayCap = referenceDate.Date.AddYears(-years);
+        var ngayTt = ngayCap.AddDays(-1);
+        var ngayHh = ngayCap.AddYears(10);
+        return (
+            ngayTt.ToString("yyyyMMdd", CultureInfo.InvariantCulture),
+            ngayCap.ToString("yyyyMMdd", CultureInfo.InvariantCulture),
+            ngayHh.ToString("yyyyMMdd", CultureInfo.InvariantCulture));
+    }
+}
+
 public sealed record StudentAdmissionBatchOptions(
     string MaKH,
     string MaHangGPLX,
@@ -116,7 +152,12 @@ public sealed record StudentAdmissionBatchOptions(
     string MaQuocTich = "VNM",
     string GiayTo = "1,2,3,",
     string ChonInGplx = "1",
-    string NguoiNhanHoSo = "");
+    string NguoiNhanHoSo = "",
+    bool AutoFillUpgradePlaceholders = false,
+    int UpgradeSoNamLaiXe = 5,
+    int UpgradeSoKmLaiXe = 50000,
+    string UpgradeHangGplxDaCo = "",
+    string UpgradeDvCapGplx = "44");
 
 public sealed record StudentAdmissionSummary(
     int TotalRows,

@@ -30,6 +30,10 @@ public sealed class StudentAdmissionWorkspaceViewModel : INotifyPropertyChanged
     private bool _isBusy;
     private string _selectedHangGplx = string.Empty;
     private string _selectedHangDaoTao = string.Empty;
+    private int _upgradeSoNamLaiXe = 5;
+    private int _upgradeSoKmLaiXe = 50000;
+    private string _upgradeHangGplxDaCo = string.Empty;
+    private string _upgradeDvCapGplx = "44";
     private string _defaultNgayCapText = DateTime.Today.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
     private bool _autoNoiCapFromDvhcProvince = true;
     private string _defaultNoiCapCode = "44";
@@ -92,8 +96,61 @@ public sealed class StudentAdmissionWorkspaceViewModel : INotifyPropertyChanged
             var cleaned = value?.Trim() ?? string.Empty;
             if (_selectedHangDaoTao == cleaned) return;
             _selectedHangDaoTao = cleaned;
+            _upgradeHangGplxDaCo = UpgradeCourseHelper.ExtractSourceLicenseClass(cleaned);
             OnPropertyChanged();
+            OnPropertyChanged(nameof(IsUpgradeCourse));
+            OnPropertyChanged(nameof(UpgradeHangGplxDaCo));
             ReevaluateAllRows();
+        }
+    }
+
+    public bool IsUpgradeCourse => UpgradeCourseHelper.IsUpgradeCourse(_selectedHangDaoTao);
+
+    public int UpgradeSoNamLaiXe
+    {
+        get => _upgradeSoNamLaiXe;
+        set
+        {
+            var normalized = Math.Max(value, 1);
+            if (_upgradeSoNamLaiXe == normalized) return;
+            _upgradeSoNamLaiXe = normalized;
+            OnPropertyChanged();
+        }
+    }
+
+    public int UpgradeSoKmLaiXe
+    {
+        get => _upgradeSoKmLaiXe;
+        set
+        {
+            var normalized = Math.Max(value, 1000);
+            if (_upgradeSoKmLaiXe == normalized) return;
+            _upgradeSoKmLaiXe = normalized;
+            OnPropertyChanged();
+        }
+    }
+
+    public string UpgradeHangGplxDaCo
+    {
+        get => _upgradeHangGplxDaCo;
+        set
+        {
+            var cleaned = value?.Trim() ?? string.Empty;
+            if (_upgradeHangGplxDaCo == cleaned) return;
+            _upgradeHangGplxDaCo = cleaned;
+            OnPropertyChanged();
+        }
+    }
+
+    public string UpgradeDvCapGplx
+    {
+        get => _upgradeDvCapGplx;
+        set
+        {
+            var cleaned = value?.Trim() ?? string.Empty;
+            if (_upgradeDvCapGplx == cleaned) return;
+            _upgradeDvCapGplx = cleaned;
+            OnPropertyChanged();
         }
     }
 
@@ -263,9 +320,12 @@ public sealed class StudentAdmissionWorkspaceViewModel : INotifyPropertyChanged
                 _selectedHangGplx = meta.MaHangGPLX;
             if (!string.IsNullOrWhiteSpace(meta.HangDaoTao))
                 _selectedHangDaoTao = meta.HangDaoTao;
+            _upgradeHangGplxDaCo = UpgradeCourseHelper.ExtractSourceLicenseClass(_selectedHangDaoTao);
 
             OnPropertyChanged(nameof(SelectedHangGPLX));
             OnPropertyChanged(nameof(SelectedHangDaoTao));
+            OnPropertyChanged(nameof(IsUpgradeCourse));
+            OnPropertyChanged(nameof(UpgradeHangGplxDaCo));
             OnPropertyChanged(nameof(CurrentCourse));
             OnPropertyChanged(nameof(CourseMetadata));
 
@@ -642,7 +702,13 @@ public sealed class StudentAdmissionWorkspaceViewModel : INotifyPropertyChanged
         var options = new StudentAdmissionBatchOptions(
             MaKH: CurrentCourse.MaKH,
             MaHangGPLX: _selectedHangGplx,
-            HangDaoTao: string.IsNullOrWhiteSpace(_selectedHangDaoTao) ? _selectedHangGplx : _selectedHangDaoTao);
+            HangDaoTao: string.IsNullOrWhiteSpace(_selectedHangDaoTao) ? _selectedHangGplx : _selectedHangDaoTao,
+            GiayTo: IsUpgradeCourse ? "1,2,3,4,5," : "1,2,3,",
+            AutoFillUpgradePlaceholders: IsUpgradeCourse,
+            UpgradeSoNamLaiXe: _upgradeSoNamLaiXe,
+            UpgradeSoKmLaiXe: _upgradeSoKmLaiXe,
+            UpgradeHangGplxDaCo: _upgradeHangGplxDaCo,
+            UpgradeDvCapGplx: string.IsNullOrWhiteSpace(_upgradeDvCapGplx) ? "44" : _upgradeDvCapGplx);
 
         try
         {

@@ -242,6 +242,123 @@ public sealed class StudentExamResultsTests
         Assert.Single(fakeRepo.WrittenMaDks);
     }
 
+    [Fact]
+    public void ReadFiveScoresWorkbook_RedetectsMidSheetCeHeaderWithoutChuChiAndValidatesPreviewRow()
+    {
+        using var wb = new XLWorkbook();
+        var ws = wb.Worksheets.Add("TN");
+
+        // Top section (5 score columns)
+        ws.Range("A8:A10").Merge().FirstCell().Value = "TT";
+        ws.Range("B8:B10").Merge().FirstCell().Value = "Mã học viên";
+        ws.Range("C8:C10").Merge().FirstCell().Value = "Họ và tên";
+        ws.Range("D8:D10").Merge().FirstCell().Value = "Sinh ngày";
+        ws.Range("E8:E10").Merge().FirstCell().Value = "Số CCCD";
+        ws.Range("G8:H8").Merge().FirstCell().Value = "Môn lý thuyết";
+        ws.Range("G9:G10").Merge().FirstCell().Value = "Lý thuyết";
+        ws.Range("H9:H10").Merge().FirstCell().Value = "Mô phỏng các THGT";
+        ws.Range("I8:K8").Merge().FirstCell().Value = "Môn thực hành";
+        ws.Range("I9:I10").Merge().FirstCell().Value = "Hình liên hoàn";
+        ws.Range("J9:J10").Merge().FirstCell().Value = "Chữ chi";
+        ws.Range("K9:K10").Merge().FirstCell().Value = "Lái xe trên đường";
+
+        ws.Range("A11:K11").Merge().FirstCell().Value = "KHÓA HỌC LÁI XE Ô TÔ HẠNG B01K125";
+        ws.Cell(12, 1).Value = 1;
+        ws.Cell(12, 2).Value = "44001-20261007-000013";
+        ws.Cell(12, 3).Value = "Lê Văn Anh";
+        ws.Cell(12, 4).Value = "20/09/1996";
+        ws.Cell(12, 5).Value = "042096000506";
+        ws.Cell(12, 7).Value = 29;
+        ws.Cell(12, 8).Value = 8.5;
+        ws.Cell(12, 9).Value = 95;
+        ws.Cell(12, 10).Value = 6;
+        ws.Cell(12, 11).Value = 100;
+
+        // Mid-sheet CEK18 section (4 score columns — NO Chữ chi, J:K merged for Lái xe trên đường)
+        ws.Range("A15:K15").Merge().FirstCell().Value = "KHÓA HỌC LÁI XE Ô TÔ NÂNG HẠNG C LÊN CEK18";
+        ws.Range("A16:A18").Merge().FirstCell().Value = "TT";
+        ws.Range("B16:B18").Merge().FirstCell().Value = "Mã học viên";
+        ws.Range("C16:C18").Merge().FirstCell().Value = "Họ và tên";
+        ws.Range("D16:D18").Merge().FirstCell().Value = "Sinh ngày";
+        ws.Range("E16:E18").Merge().FirstCell().Value = "Số CCCD";
+        ws.Range("G16:H16").Merge().FirstCell().Value = "Môn lý thuyết";
+        ws.Range("G17:G18").Merge().FirstCell().Value = "Lý thuyết";
+        ws.Range("H17:H18").Merge().FirstCell().Value = "Mô phỏng các THGT";
+        ws.Range("I16:K16").Merge().FirstCell().Value = "Môn thực hành";
+        ws.Range("I17:I18").Merge().FirstCell().Value = "Hình liên hoàn";
+        ws.Range("J17:K18").Merge().FirstCell().Value = "Lái xe trên đường";
+
+        ws.Cell(19, 1).Value = 1;
+        ws.Cell(19, 2).Value = "44001-20261113-000015";
+        ws.Cell(19, 3).Value = "Tưởng Văn Diên";
+        ws.Cell(19, 4).Value = "01/01/1987";
+        ws.Cell(19, 5).Value = "044087009322";
+        ws.Cell(19, 7).Value = 45;
+        ws.Cell(19, 8).Value = 9.75;
+        ws.Cell(19, 9).Value = 100;
+        ws.Range("J19:K19").Merge().FirstCell().Value = 18;
+
+        using var ms = new MemoryStream();
+        wb.SaveAs(ms);
+        ms.Position = 0;
+
+        var rows = _excel.ReadFiveScoresWorkbook(ms);
+        Assert.Equal(2, rows.Count);
+
+        Assert.True(rows[0].HasChuChiColumn);
+        Assert.Equal(6, rows[0].DiemChuChi);
+        Assert.Equal(100, rows[0].DiemDuong);
+
+        Assert.False(rows[1].HasChuChiColumn);
+        Assert.Null(rows[1].DiemChuChi);
+        Assert.Equal(18, rows[1].DiemDuong);
+
+        // Verify StudentExamPreviewRow marks CE student ValidReady with null DiemChuChi
+        var ceStudent = new CourseStudentRecord("44001-20261113-000015", "44001K261067", "Tưởng Văn Diên", new DateTime(1987, 1, 1), "01/01/1987", "044087009322", "CE");
+        var preview = new StudentExamPreviewRow { Stt = 1, Student = ceStudent };
+        preview.BeginBatchUpdate();
+        preview.SoGiayCNTN = "44001-20261113-000015-CE";
+        preview.SetScoresFromExcel(rows[1], "✓", roundToOneDecimal: true);
+        preview.SetDatFromExcel(new ExcelDatDistanceRow("DAT", 2, "", "Tưởng Văn Diên", new DateTime(1987, 1, 1), "01/01/1987", "044087009322", "CEK18", 12.0, 210.0, "Đạt"), "✓", roundToOneDecimal: true);
+        preview.EndBatchUpdate(autoCheckWhenValid: true);
+
+        Assert.True(preview.IsChuChiOptional);
+        Assert.Null(preview.DiemChuChi);
+        Assert.Equal(18, preview.DiemDuong);
+        Assert.Equal(StudentResultPreviewStatus.ValidReady, preview.Status);
+        Assert.True(preview.IsSelectedToWrite);
+    }
+
+    [Fact]
+    public void InspectWorkbookSheets_AcceptsStandaloneFourScoreCeSheet()
+    {
+        using var wb = new XLWorkbook();
+        var ws = wb.Worksheets.Add("CEK18");
+        ws.Cell(1, 1).Value = "Họ và tên";
+        ws.Cell(1, 2).Value = "Sinh ngày";
+        ws.Cell(1, 3).Value = "Số CCCD";
+        ws.Cell(1, 4).Value = "Lý thuyết";
+        ws.Cell(1, 5).Value = "Mô phỏng";
+        ws.Cell(1, 6).Value = "Hình liên hoàn";
+        ws.Cell(1, 7).Value = "Lái xe trên đường";
+        ws.Cell(2, 1).Value = "Đoàn Thanh Lâm";
+        ws.Cell(2, 2).Value = "20/10/1987";
+        ws.Cell(2, 3).Value = "044087001988";
+        ws.Cell(2, 4).Value = 45;
+        ws.Cell(2, 5).Value = 9.5;
+        ws.Cell(2, 6).Value = 100;
+        ws.Cell(2, 7).Value = 18;
+
+        using var ms = new MemoryStream();
+        wb.SaveAs(ms);
+        ms.Position = 0;
+
+        var inspections = _excel.InspectWorkbookSheets(ms, ExamExcelKind.FiveScores);
+        Assert.Single(inspections);
+        Assert.True(inspections[0].IsMatchingFormat);
+        Assert.Contains("4 cột", inspections[0].StatusNote);
+    }
+
     private sealed class FakeStudentResultRepository : IStudentResultRepository
     {
         public List<string> WrittenMaDks { get; } = [];

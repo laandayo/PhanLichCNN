@@ -133,6 +133,48 @@
                     Checked="RuleCheck_Changed"
                     Unchecked="RuleCheck_Changed"/>
         </WrapPanel>
+
+        <!-- Upgrade Course Placeholder GPLX Panel (only visible when HangDaoTao contains '-') -->
+        <Border x:Name="UpgradePlaceholderPanel"
+                Style="{StaticResource SubtlePanelStyle}"
+                Visibility="Collapsed"
+                Padding="10,7"
+                Margin="0,7,0,0"
+                BorderBrush="{DynamicResource AccentBrush}"
+                BorderThickness="1">
+          <WrapPanel VerticalAlignment="Center">
+            <TextBlock Text="🔼 Khóa Nâng hạng — Tự điền Placeholder GPLX đã có (bỏ trống Nơi cấp NN):"
+                       FontWeight="Bold"
+                       FontSize="11.5"
+                       Foreground="{DynamicResource AccentBrush}"
+                       VerticalAlignment="Center"
+                       Margin="2,2,10,2"/>
+
+            <TextBlock Text="Hạng GPLX cũ:" FontWeight="SemiBold" VerticalAlignment="Center" Margin="2,2,4,2"/>
+            <TextBox x:Name="UpgradeHangDaCoBox"
+                     Width="62"
+                     ToolTip="Hạng GPLX hiện có (tự tách từ phần trước dấu '-' của Hệ đào tạo, VD: Cm-Dm -> Cm)"
+                     LostFocus="UpgradePlaceholderBoxes_LostFocus"/>
+
+            <TextBlock Text="Số năm LX:" FontWeight="SemiBold" VerticalAlignment="Center" Margin="10,2,4,2"/>
+            <TextBox x:Name="UpgradeSoNamBox"
+                     Width="52"
+                     ToolTip="Số năm lái xe an toàn (mặc định 5 năm; Ngày cấp = hôm nay - số năm, Ngày TT = Ngày cấp - 1 ngày)"
+                     LostFocus="UpgradePlaceholderBoxes_LostFocus"/>
+
+            <TextBlock Text="Số km LX:" FontWeight="SemiBold" VerticalAlignment="Center" Margin="10,2,4,2"/>
+            <TextBox x:Name="UpgradeSoKmBox"
+                     Width="78"
+                     ToolTip="Số km lái xe an toàn (mặc định 50000 để đạt điều kiện Stored Procedure nâng hạng)"
+                     LostFocus="UpgradePlaceholderBoxes_LostFocus"/>
+
+            <TextBlock Text="Đơn vị cấp:" FontWeight="SemiBold" VerticalAlignment="Center" Margin="10,2,4,2"/>
+            <TextBox x:Name="UpgradeDvCapBox"
+                     Width="52"
+                     ToolTip="Mã tỉnh / Đơn vị cấp GPLX hiện có (VD: 44 = Quảng Trị)"
+                     LostFocus="UpgradePlaceholderBoxes_LostFocus"/>
+          </WrapPanel>
+        </Border>
       </StackPanel>
     </Expander>
 

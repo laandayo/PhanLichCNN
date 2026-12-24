@@ -320,6 +320,46 @@ public sealed class ScheduleConflictEngineTests
         Assert.Equal("Sân tập lái", settings.DefaultLocation);
     }
 
+    [Fact]
+    public async Task TeacherFinishingCourseAAtNoon_CanTeachCourseBStartingSameDayAfternoonOrExactNoon()
+    {
+        var courseAEnd = new DateTime(2026, 11, 30, 12, 0, 0);
+        var courseAStart = new DateTime(2026, 11, 25, 8, 0, 0);
+        var courseBAfternoon = new DateTime(2026, 11, 30, 13, 0, 0);
+        var courseBEnd = new DateTime(2026, 12, 25, 17, 0, 0);
+
+        Assert.False(ScheduleConflictEngine.Overlaps(courseAStart, courseAEnd, courseBAfternoon, courseBEnd));
+        Assert.False(ScheduleConflictEngine.Overlaps(courseAStart, courseAEnd, courseAEnd, courseBEnd));
+
+        var fakeRepo = new InMemoryFakeScheduleRepository();
+        fakeRepo.ExistingTeacherWorkOverlaps.Add(new ExistingSchedule("44001006", courseAStart, courseAEnd, "44001K261029"));
+
+        var workValidation = new TeacherWorkValidationService(fakeRepo);
+        var workVm = new TeacherWorkWorkspaceViewModel(fakeRepo, workValidation);
+        var workRow = workVm.AddManualRow(
+            "44001K261045",
+            new Teacher("44001006", "Đỗ Mạnh Cường"),
+            courseBAfternoon,
+            courseBEnd,
+            "1,2,3",
+            string.Empty);
+
+        var settings = new SqlConnectionSettings("localhost", "GPLX", true, null, null);
+        await workVm.ValidateAsync(settings);
+        Assert.True(workVm.CanWrite);
+        Assert.Equal(RowValidationStatus.Valid, workRow.Status);
+        Assert.Empty(workRow.ValidationErrors);
+
+        // Also verify exact boundary handoff (12:00 -> 12:00) on Vehicle schedule conflict engine
+        var vehRows = new[]
+        {
+            new ScheduleImportRow { RowNumber = 1, MaKH = "44001K261029", MaGV = "44001006", BienSoXe = "73A05515", NgayBD = courseAStart, NgayKT = courseAEnd },
+            new ScheduleImportRow { RowNumber = 2, MaKH = "44001K261045", MaGV = "44001006", BienSoXe = "73A08725", NgayBD = courseAEnd, NgayKT = courseBEnd }
+        };
+        _engine.ApplyBatchConflicts(vehRows, blockTeacherConflicts: true);
+        Assert.All(vehRows, r => Assert.Empty(r.ValidationErrors));
+    }
+
     private static ScheduleImportRow Row(int number, string teacher, string vehicle, int start, int end) => new()
     {
         RowNumber = number,

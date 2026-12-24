@@ -143,13 +143,13 @@ public partial class CourseAssignmentPage : UserControl
             var wHit = hasWindow ? wList?.FirstOrDefault(s => ScheduleConflictEngine.Overlaps(wStart, wEnd, s.NgayBD, s.NgayKT)) : null;
 
             var hasConflict = vHit is not null || wHit is not null;
-            var wText = !hasWindow ? "Chưa nhập giờ" : (wHit is not null ? $"⚠ Cấn LV ({wHit.MaKH})" : "✓ Rảnh LV");
-            var vText = !hasWindow ? "Chưa nhập giờ" : (vHit is not null ? $"⚠ Bận xe ({vHit.BienSoXe})" : "✓ Rảnh xe");
+            var wText = !hasWindow ? "Chưa nhập giờ" : (wHit is not null ? $"⚠ Cấn LV ({wHit.MaKH} đến {wHit.NgayKT:dd/MM HH:mm})" : "✓ Rảnh LV");
+            var vText = !hasWindow ? "Chưa nhập giờ" : (vHit is not null ? $"⚠ Bận xe ({vHit.BienSoXe} đến {vHit.NgayKT:dd/MM HH:mm})" : "✓ Rảnh xe");
             var combined = (wHit, vHit) switch
             {
-                (not null, not null) => $"Cấn LV ({wHit.MaKH}) & Xe ({vHit.BienSoXe})",
-                (not null, null) => $"Cấn LV khóa {wHit.MaKH}",
-                (null, not null) => $"Bận xe {vHit.BienSoXe} ({vHit.MaKH})",
+                (not null, not null) => $"Cấn LV ({wHit.MaKH} đến {wHit.NgayKT:dd/MM HH:mm}) & Xe ({vHit.BienSoXe} đến {vHit.NgayKT:dd/MM HH:mm})",
+                (not null, null) => $"Cấn LV khóa {wHit.MaKH} (đến {wHit.NgayKT:dd/MM HH:mm})",
+                (null, not null) => $"Bận xe {vHit.BienSoXe} ({vHit.MaKH} đến {vHit.NgayKT:dd/MM HH:mm})",
                 _ => hasWindow ? "✓ Rảnh cả LV & Xe" : "—"
             };
 
@@ -334,8 +334,29 @@ public partial class CourseAssignmentPage : UserControl
         }
     }
 
-    private void GoStep2_Click(object sender, RoutedEventArgs e) => _shell.RequestNavigate(AppPageId.BatchSchedule);
-    private void GoStep3_Click(object sender, RoutedEventArgs e) => _shell.RequestNavigate(AppPageId.TeacherWorkBatch);
+    private void SyncCheckWindowToQuickBuilder()
+    {
+        if (ScheduleDateParser.TryParse(CheckStartBox.Text, out var wStart) &&
+            ScheduleDateParser.TryParse(CheckEndBox.Text, out var wEnd) &&
+            wStart < wEnd)
+        {
+            _shell.QuickStartText = ScheduleDateParser.Format(wStart);
+            _shell.QuickEndText = ScheduleDateParser.Format(wEnd);
+            _shell.StageForQuickSchedule(null, null, navigateToBatch: false);
+        }
+    }
+
+    private void GoStep2_Click(object sender, RoutedEventArgs e)
+    {
+        SyncCheckWindowToQuickBuilder();
+        _shell.RequestNavigate(AppPageId.BatchSchedule);
+    }
+
+    private void GoStep3_Click(object sender, RoutedEventArgs e)
+    {
+        SyncCheckWindowToQuickBuilder();
+        _shell.RequestNavigate(AppPageId.TeacherWorkBatch);
+    }
 
     private void Grid_PreviewMouseRightButtonDown(object sender, MouseButtonEventArgs e) =>
         DataGridContextHelper.SelectRowUnderMouse(sender, e);
