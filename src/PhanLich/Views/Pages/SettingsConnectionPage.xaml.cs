@@ -45,6 +45,9 @@ public partial class SettingsConnectionPage : UserControl
                 DatabaseBox.Text = s.LastDatabase;
                 WindowsAuthCheck.IsChecked = s.UseWindowsAuthentication;
                 UserBox.Text = s.LastUserName;
+                PasswordBox.Password = s.UseWindowsAuthentication
+                    ? string.Empty
+                    : LocalSecretProtector.Unprotect(s.LastPasswordProtected);
             }
 
             RememberConnCheck.IsChecked = s.RememberConnectionInfo;

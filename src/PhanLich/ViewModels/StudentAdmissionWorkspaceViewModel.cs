@@ -966,6 +966,17 @@ public sealed class StudentAdmissionWorkspaceViewModel : INotifyPropertyChanged
                     notes.Add($"Lưu ý: Năm sinh trên CCCD ({expYr}) khác Ngày sinh ({b.Year})");
             }
 
+            r.UsesUpgradeGplxPlaceholder = IsUpgradeCourse && !r.HasExcelGplx;
+            r.NotifyGplxDisplayChanged();
+            if (r.UsesUpgradeGplxPlaceholder)
+            {
+                notes.Add("⚠ Khóa nâng hạng: Excel trống GPLX — sẽ tự điền placeholder GPLX để lưu");
+            }
+            else if (r.HasExcelGplx && r.GplxNgayCap is null && !string.IsNullOrWhiteSpace(r.GplxNgayCapInput))
+            {
+                notes.Add("Lưu ý: Ngày cấp GPLX trong Excel không đúng định dạng ngày");
+            }
+
             if (errors.Count > 0)
             {
                 r.SetEvaluatedState(StudentAdmissionRowStatus.InvalidError, string.Join(" · ", errors), autoSelectIfNewlyValid: false);
@@ -1033,7 +1044,12 @@ public sealed class StudentAdmissionWorkspaceViewModel : INotifyPropertyChanged
                     NgayCapInput = ngayCapText,
                     IsManualNgayCap = hasExcelNgayCap,
                     ExcelAddressRaw = raw.HoKhauThuongTru,
-                    GhiChu = string.Empty
+                    GhiChu = string.Empty,
+                    GplxSo = raw.GplxSo,
+                    GplxNgayCapInput = raw.GplxNgayCap is DateTime gd
+                        ? gd.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)
+                        : raw.GplxNgayCapRaw,
+                    GplxHangRaw = raw.GplxHangRaw
                 };
 
                 if (!string.IsNullOrWhiteSpace(raw.SoHoSoRaw))
@@ -1220,9 +1236,14 @@ public sealed class StudentAdmissionWorkspaceViewModel : INotifyPropertyChanged
                 capacityWarn = $" · ⚠ Lưu ý: Sĩ số dự kiến ({projected}) vượt chỉ tiêu khóa ({max})";
         }
 
+        var upgradePlaceholderCount = IsUpgradeCourse ? PreviewRows.Count(r => !r.HasExcelGplx) : 0;
+        var upgradeWarn = upgradePlaceholderCount > 0
+            ? $" · ⚠ {upgradePlaceholderCount} HV nâng hạng trống GPLX (dùng placeholder)"
+            : string.Empty;
+
         StatusMessage = s.ErrorCount == 0
-            ? $"✔ Sẵn sàng thu nhận {s.SelectedCount}/{s.TotalRows} hồ sơ hợp lệ (Chuẩn: {s.ValidCount}, Đã tự chuẩn hóa: {s.NoteCount}){capacityWarn}."
-            : $"⚠ Có {s.ErrorCount}/{s.TotalRows} dòng báo đỏ (Đã có trong khóa / Trùng: {s.DuplicateCccdCount}, Chưa khớp ĐVHC: {s.UnmatchedDvhcCount}) · Đang chọn nhập: {s.SelectedCount} dòng{capacityWarn}.";
+            ? $"✔ Sẵn sàng thu nhận {s.SelectedCount}/{s.TotalRows} hồ sơ hợp lệ (Chuẩn: {s.ValidCount}, Đã tự chuẩn hóa: {s.NoteCount}){upgradeWarn}{capacityWarn}."
+            : $"⚠ Có {s.ErrorCount}/{s.TotalRows} dòng báo đỏ (Đã có trong khóa / Trùng: {s.DuplicateCccdCount}, Chưa khớp ĐVHC: {s.UnmatchedDvhcCount}) · Đang chọn nhập: {s.SelectedCount} dòng{upgradeWarn}{capacityWarn}.";
     }
 
     private sealed record PreparedExistingIdentity(

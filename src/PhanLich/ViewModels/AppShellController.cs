@@ -487,12 +487,14 @@ public sealed class AppShellController
             Settings.LastDatabase = conn.Database?.Trim() ?? string.Empty;
             Settings.UseWindowsAuthentication = conn.UseWindowsAuthentication;
             Settings.LastUserName = conn.UseWindowsAuthentication ? string.Empty : (conn.UserName?.Trim() ?? string.Empty);
+            Settings.LastPasswordProtected = conn.UseWindowsAuthentication ? string.Empty : LocalSecretProtector.Protect(conn.Password);
         }
         else
         {
             Settings.LastServer = string.Empty;
             Settings.LastDatabase = string.Empty;
             Settings.LastUserName = string.Empty;
+            Settings.LastPasswordProtected = string.Empty;
         }
         SettingsService.TrySave(Settings);
     }

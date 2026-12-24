@@ -20,7 +20,10 @@ public sealed class StudentAdmissionExcelService
         int ColAddress,
         int ColNgayCap,
         int ColPhone,
-        int ColSoHoSo);
+        int ColSoHoSo,
+        int ColGplxNumber,
+        int ColGplxIssueDate,
+        int ColGplxClass);
 
     public IReadOnlyList<ExcelSheetInspection> InspectWorkbookSheets(string path)
     {
@@ -154,6 +157,11 @@ public sealed class StudentAdmissionExcelService
                     ? StudentIdentityNormalizer.CleanPhoneNumber(GetCleanText(sheet.Cell(r, c.ColPhone)))
                     : string.Empty;
                 var soHoSo = c.ColSoHoSo > 0 ? GetCleanText(sheet.Cell(r, c.ColSoHoSo)) : string.Empty;
+                var gplxSo = c.ColGplxNumber > 0 ? ReadGplxNumberCell(sheet.Cell(r, c.ColGplxNumber)) : string.Empty;
+                var (gplxNgayCap, gplxNgayCapRaw) = c.ColGplxIssueDate > 0
+                    ? ReadDateCell(sheet.Cell(r, c.ColGplxIssueDate))
+                    : (null, string.Empty);
+                var gplxHangRaw = c.ColGplxClass > 0 ? GetCleanText(sheet.Cell(r, c.ColGplxClass)) : string.Empty;
 
                 results.Add(new ExcelStudentAdmissionRawRow(
                     SheetName: sheet.Name,
@@ -167,7 +175,11 @@ public sealed class StudentAdmissionExcelService
                     NgayCap: ngayCap,
                     NgayCapRaw: ngayCapRaw,
                     SoDienThoai: phone,
-                    SoHoSoRaw: soHoSo));
+                    SoHoSoRaw: soHoSo,
+                    GplxSo: gplxSo,
+                    GplxNgayCap: gplxNgayCap,
+                    GplxNgayCapRaw: gplxNgayCapRaw,
+                    GplxHangRaw: gplxHangRaw));
             }
         }
 
@@ -248,6 +260,11 @@ public sealed class StudentAdmissionExcelService
             var ngayCapRaw = CellAt(row, cols.ColNgayCap);
             DateTime? ngayCap = StudentIdentityNormalizer.TryParseDate(ngayCapRaw, out var parsedCap) ? parsedCap : null;
 
+            var gplxSo = Regex.Replace(CellAt(row, cols.ColGplxNumber), @"\s+", string.Empty).ToUpperInvariant();
+            var gplxNgayCapRaw = CellAt(row, cols.ColGplxIssueDate);
+            DateTime? gplxNgayCap = StudentIdentityNormalizer.TryParseDate(gplxNgayCapRaw, out var parsedGplxCap) ? parsedGplxCap : null;
+            var gplxHangRaw = CellAt(row, cols.ColGplxClass);
+
             results.Add(new ExcelStudentAdmissionRawRow(
                 SheetName: sourceLabel,
                 RowNumber: r + 1,
@@ -260,7 +277,11 @@ public sealed class StudentAdmissionExcelService
                 NgayCap: ngayCap,
                 NgayCapRaw: ngayCap is not null ? ngayCap.Value.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture) : ngayCapRaw,
                 SoDienThoai: StudentIdentityNormalizer.CleanPhoneNumber(CellAt(row, cols.ColPhone)),
-                SoHoSoRaw: CellAt(row, cols.ColSoHoSo)));
+                SoHoSoRaw: CellAt(row, cols.ColSoHoSo),
+                GplxSo: gplxSo,
+                GplxNgayCap: gplxNgayCap,
+                GplxNgayCapRaw: gplxNgayCap is not null ? gplxNgayCap.Value.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture) : gplxNgayCapRaw,
+                GplxHangRaw: gplxHangRaw));
         }
 
         if (results.Count == 0)
@@ -385,9 +406,39 @@ public sealed class StudentAdmissionExcelService
 
         var colSoHoSo = Claim(h => h is "so ho so" or "ma ho so" or "shs");
 
+        // Existing GPLX columns (e.g. BA: Số GPLX, BB: Ngày cấp GPLX, BC: Nơi cấp GPLX [IGNORED], BD: Hạng)
+        var colGplxNumber = Claim(h =>
+            h is "so gplx" or "so giay phep lai xe" or "gplx" ||
+            ((h.Contains("so gplx") || h.Contains("so giay phep")) &&
+             !h.Contains("ngay cap") && !h.Contains("noi cap") && !h.Contains("hang")));
+
+        var colGplxIssueDate = Claim(h =>
+            h is "ngay cap gplx" or "ngay cap giay phep" ||
+            (h.Contains("ngay cap") && (h.Contains("gplx") || h.Contains("giay phep"))));
+
+        var colGplxClass = Claim(h =>
+            h is "hang gplx" or "hang bang" or "hang da co" or "hang gplx da co");
+
+        if (colGplxClass == 0 && (colGplxNumber > 0 || colGplxIssueDate > 0))
+        {
+            var anchorCol = Math.Max(colGplxNumber, colGplxIssueDate);
+            var rightMatch = headers.OrderBy(k => k.Key)
+                .FirstOrDefault(kv => !used.Contains(kv.Key) && kv.Key > anchorCol && kv.Value == "hang").Key;
+            if (rightMatch > 0)
+            {
+                used.Add(rightMatch);
+                colGplxClass = rightMatch;
+            }
+            else
+            {
+                colGplxClass = Claim(h => h == "hang");
+            }
+        }
+
         return new ColumnMapping(
             colHoDem, colTen, colFullName, colGender, colDob,
-            colIdCard, colMaSv, colAddress, colNgayCap, colPhone, colSoHoSo);
+            colIdCard, colMaSv, colAddress, colNgayCap, colPhone, colSoHoSo,
+            colGplxNumber, colGplxIssueDate, colGplxClass);
     }
 
     private static bool ColumnLooksLikeAddress(IXLWorksheet sheet, int col, int headerRow, int lastRow)
@@ -420,6 +471,19 @@ public sealed class StudentAdmissionExcelService
         }
 
         return StudentIdentityNormalizer.NormalizeIdCard(GetCleanText(cell));
+    }
+
+    private static string ReadGplxNumberCell(IXLCell cell)
+    {
+        if (cell.IsEmpty()) return string.Empty;
+        if (cell.DataType == XLDataType.Number && cell.TryGetValue<double>(out var num) && num > 0)
+        {
+            var asLong = (long)Math.Round(num);
+            if (Math.Abs(num - asLong) < 1e-3)
+                return asLong.ToString(CultureInfo.InvariantCulture);
+        }
+
+        return Regex.Replace(GetCleanText(cell), @"\s+", string.Empty).ToUpperInvariant();
     }
 
     private static (DateTime? Date, string Raw) ReadDateCell(IXLCell cell)

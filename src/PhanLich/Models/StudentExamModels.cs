@@ -513,6 +513,12 @@ public static class StudentIdentityNormalizer
         "dd.MM.yyyy", "d.M.yyyy"
     ];
 
+    private static readonly string[] UsFallbackDateFormats =
+    [
+        "M/d/yyyy", "MM/dd/yyyy", "M/dd/yyyy", "MM/d/yyyy",
+        "M-d-yyyy", "MM-dd-yyyy"
+    ];
+
     public static string NormalizeName(string? name)
     {
         if (string.IsNullOrWhiteSpace(name)) return string.Empty;
@@ -635,6 +641,11 @@ public static class StudentIdentityNormalizer
             return true;
         }
         if (DateTime.TryParse(text, CultureInfo.GetCultureInfo("vi-VN"), DateTimeStyles.None, out parsed))
+        {
+            date = parsed.Date;
+            return true;
+        }
+        if (DateTime.TryParseExact(text, UsFallbackDateFormats, CultureInfo.InvariantCulture, DateTimeStyles.None, out parsed))
         {
             date = parsed.Date;
             return true;

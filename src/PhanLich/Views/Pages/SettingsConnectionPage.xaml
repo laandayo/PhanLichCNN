@@ -49,7 +49,7 @@
             <PasswordBox Grid.Row="4" Grid.Column="1" x:Name="PasswordBox"/>
           </Grid>
 
-          <CheckBox x:Name="RememberConnCheck" Content="Ghi nhớ Server, Database và Username vào file settings.json (không bao giờ lưu mật khẩu)" Margin="4,8,4,6"/>
+          <CheckBox x:Name="RememberConnCheck" Content="Ghi nhớ Server, Database, Username và Mật khẩu đã mã hóa DPAPI vào file settings.json" Margin="4,8,4,6"/>
 
           <WrapPanel Margin="0,4,0,6">
             <Button x:Name="TestConnBtn" Content="🔍 Kiểm tra kết nối &amp; Lấy DS Database" Click="TestConn_Click"/>

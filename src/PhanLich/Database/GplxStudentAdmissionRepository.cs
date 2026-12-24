@@ -198,9 +198,11 @@ public sealed class GplxStudentAdmissionRepository : IStudentAdmissionRepository
                 var gioiTinhCode = !string.IsNullOrWhiteSpace(row.GioiTinhSqlCode) ? row.GioiTinhSqlCode : "M";
                 var isUpgrade = options.AutoFillUpgradePlaceholders || UpgradeCourseHelper.IsUpgradeCourse(options.HangDaoTao);
 
-                var soNamLx = 0;
-                var soKmLx = 0;
-                var giayTo = string.IsNullOrWhiteSpace(options.GiayTo) ? "1,2,3," : options.GiayTo;
+                var soNamLx = isUpgrade ? Math.Max(options.UpgradeSoNamLaiXe, 1) : 0;
+                var soKmLx = isUpgrade ? Math.Max(options.UpgradeSoKmLaiXe, 1000) : 0;
+                var giayTo = isUpgrade && (string.IsNullOrWhiteSpace(options.GiayTo) || options.GiayTo == "1,2,3,")
+                    ? "1,2,3,4,5,"
+                    : (string.IsNullOrWhiteSpace(options.GiayTo) ? "1,2,3," : options.GiayTo);
                 var soGplxDaCo = string.Empty;
                 var hangGplxDaCo = string.Empty;
                 var ngayTtSql = string.Empty;
@@ -208,21 +210,33 @@ public sealed class GplxStudentAdmissionRepository : IStudentAdmissionRepository
                 var ngayHhSql = string.Empty;
                 var dvCapGplx = string.Empty;
 
-                if (isUpgrade)
+                if (row.HasExcelGplx)
                 {
-                    soNamLx = Math.Max(options.UpgradeSoNamLaiXe, 1);
-                    soKmLx = Math.Max(options.UpgradeSoKmLaiXe, 1000);
+                    soGplxDaCo = row.GplxSo.Trim();
+                    var gplxDate = row.GplxNgayCap;
+                    var rawClass = !string.IsNullOrWhiteSpace(row.GplxHangRaw)
+                        ? row.GplxHangRaw
+                        : (isUpgrade
+                            ? (!string.IsNullOrWhiteSpace(options.UpgradeHangGplxDaCo)
+                                ? options.UpgradeHangGplxDaCo
+                                : UpgradeCourseHelper.ExtractSourceLicenseClass(options.HangDaoTao))
+                            : string.Empty);
+                    hangGplxDaCo = UpgradeCourseHelper.ResolveGplxClassForIssueDate(rawClass, gplxDate);
+                    ngayCapGplxSql = gplxDate is DateTime gd ? gd.ToString("yyyyMMdd", CultureInfo.InvariantCulture) : string.Empty;
+                    ngayTtSql = ngayCapGplxSql;
+                    ngayHhSql = UpgradeCourseHelper.BuildExistingGplxExpirySql(hangGplxDaCo, gplxDate);
+                    dvCapGplx = noiCapCode;
+                }
+                else if (isUpgrade)
+                {
                     hangGplxDaCo = !string.IsNullOrWhiteSpace(options.UpgradeHangGplxDaCo)
                         ? options.UpgradeHangGplxDaCo.Trim()
                         : UpgradeCourseHelper.ExtractSourceLicenseClass(options.HangDaoTao);
-                    dvCapGplx = !string.IsNullOrWhiteSpace(options.UpgradeDvCapGplx)
-                        ? options.UpgradeDvCapGplx.Trim()
-                        : "44";
+                    dvCapGplx = !string.IsNullOrWhiteSpace(noiCapCode)
+                        ? noiCapCode
+                        : (!string.IsNullOrWhiteSpace(options.UpgradeDvCapGplx) ? options.UpgradeDvCapGplx.Trim() : "44");
                     soGplxDaCo = UpgradeCourseHelper.BuildPlaceholderGplxNumber(row.SoCCCD, dvCapGplx);
                     (ngayTtSql, ngayCapGplxSql, ngayHhSql) = UpgradeCourseHelper.BuildPlaceholderGplxDates(DateTime.Today, soNamLx);
-                    giayTo = string.IsNullOrWhiteSpace(options.GiayTo) || options.GiayTo == "1,2,3,"
-                        ? "1,2,3,4,5,"
-                        : options.GiayTo;
                 }
 
                 await using var cmd = new SqlCommand("dbo.usp_QuangLA_PM4_ThuNhanHS_ThemMoiCapNhat", connection, transaction)

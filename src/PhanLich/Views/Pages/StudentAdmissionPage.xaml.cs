@@ -641,9 +641,24 @@ public partial class StudentAdmissionPage : UserControl
         var forcedWarningLine = forcedRedCount > 0
             ? $"\n• ⚠ LƯU Ý: Bạn đang chủ động tích gộp {forcedRedCount} hồ sơ báo đỏ (dưới tuổi / có sai sót) để nhập chung luôn!"
             : string.Empty;
-        var upgradeLine = Vm.IsUpgradeCourse
-            ? $"\n• 🔼 Placeholder Nâng hạng: Hạng cũ={Vm.UpgradeHangGplxDaCo}, Số năm={Vm.UpgradeSoNamLaiXe}, Số km={Vm.UpgradeSoKmLaiXe:N0}, ĐV cấp={Vm.UpgradeDvCapGplx}, Ngày TT < Ngày cấp, Nơi cấp NN để trống"
-            : string.Empty;
+        var upgradeLine = string.Empty;
+        if (Vm.IsUpgradeCourse)
+        {
+            var placeholderRows = selected.Where(r => !r.HasExcelGplx).ToList();
+            if (placeholderRows.Count > 0)
+            {
+                var sampleNames = string.Join(", ", placeholderRows.Take(8).Select(r => $"#{r.SoHoSo} {r.HoVaTen}"));
+                if (placeholderRows.Count > 8)
+                    sampleNames += $" và {placeholderRows.Count - 8} HV khác";
+                upgradeLine =
+                    $"\n• 🔼 Khóa Nâng hạng: {selected.Count - placeholderRows.Count} HV lấy GPLX từ Excel, {placeholderRows.Count} HV TRỐNG GPLX sẽ dùng placeholder (Hạng cũ={Vm.UpgradeHangGplxDaCo}, Số năm={Vm.UpgradeSoNamLaiXe}, Số km={Vm.UpgradeSoKmLaiXe:N0}, ĐV cấp theo CCCD, Ngày TT < Ngày cấp, Nơi cấp NN để trống):\n  → {sampleNames}";
+            }
+            else
+            {
+                upgradeLine =
+                    $"\n• 🔼 Khóa Nâng hạng: Tất cả {selected.Count} HV đều đã có GPLX từ Excel (Số năm={Vm.UpgradeSoNamLaiXe}, Số km={Vm.UpgradeSoKmLaiXe:N0}, ĐV cấp theo CCCD, Ngày TT = Ngày cấp GPLX, Nơi cấp NN để trống).";
+            }
+        }
         var capacityLine = Vm.CourseMetadata?.MaxStudents is int max
             ? $"\n• Sĩ số sau khi nhập: {Vm.CourseMetadata.ExistingStudentCount + selected.Count}/{max} học viên"
             : $"\n• Sĩ số sau khi nhập: {(Vm.CourseMetadata?.ExistingStudentCount ?? 0) + selected.Count} học viên";

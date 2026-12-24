@@ -439,6 +439,114 @@ public sealed class StudentAdmissionTests
         Assert.True(string.CompareOrdinal(ngayCap, ngayHh) < 0);
     }
 
+    [Fact]
+    public void ReadProfilesWorkbook_ParsesExistingGplxColumnsAndIgnoresNoiCapGplx()
+    {
+        using var wb = new XLWorkbook();
+        var ws = wb.Worksheets.Add("Sheet1");
+
+        ws.Cell(1, 1).Value = "Họ và tên";
+        ws.Cell(1, 2).Value = "Giới tính";
+        ws.Cell(1, 3).Value = "Ngày sinh";
+        ws.Cell(1, 4).Value = "CCCD";
+        ws.Cell(1, 5).Value = "Hộ khẩu thường trú";
+        // Match BA..BD layout
+        ws.Cell(1, 53).Value = "Số GPLX";
+        ws.Cell(1, 54).Value = "Ngày cấp GPLX";
+        ws.Cell(1, 55).Value = "Nơi cấp GPLX";
+        ws.Cell(1, 56).Value = "Hạng";
+
+        ws.Cell(2, 1).Value = "NGUYỄN VĂN CŨ";
+        ws.Cell(2, 2).Value = "Nam";
+        ws.Cell(2, 3).Value = "10/05/1990";
+        ws.Cell(2, 4).Value = "044090001111";
+        ws.Cell(2, 5).Value = "Phường Đồng Hới, Tỉnh Quảng Trị";
+        ws.Cell(2, 53).Value = "AT 241065";
+        ws.Cell(2, 54).Value = "5/23/2006"; // US text date
+        ws.Cell(2, 55).Value = "Sở GTVT Hà Tĩnh"; // Must be ignored
+        ws.Cell(2, 56).Value = "A1";
+
+        ws.Cell(3, 1).Value = "TRẦN THỊ MỚI";
+        ws.Cell(3, 2).Value = "Nữ";
+        ws.Cell(3, 3).Value = "12/08/1998";
+        ws.Cell(3, 4).Value = "044198002222";
+        ws.Cell(3, 5).Value = "Xã Lệ Thủy, Tỉnh Quảng Trị";
+        ws.Cell(3, 53).Value = 40025512353L; // Numeric GPLX number
+        ws.Cell(3, 54).Value = new DateTime(2025, 9, 20);
+        ws.Cell(3, 55).Value = "Cục CSGT";
+        ws.Cell(3, 56).Value = "A";
+
+        using var ms = new MemoryStream();
+        wb.SaveAs(ms);
+        ms.Position = 0;
+
+        var rows = _excel.ReadProfilesWorkbook(ms);
+        Assert.Equal(2, rows.Count);
+
+        Assert.Equal("AT241065", rows[0].GplxSo);
+        Assert.Equal(new DateTime(2006, 5, 23), rows[0].GplxNgayCap);
+        Assert.Equal("A1", rows[0].GplxHangRaw);
+
+        Assert.Equal("40025512353", rows[1].GplxSo);
+        Assert.Equal(new DateTime(2025, 9, 20), rows[1].GplxNgayCap);
+        Assert.Equal("A", rows[1].GplxHangRaw);
+    }
+
+    [Fact]
+    public void GplxRules_MapOldVsNewByIssueYear_AndLeaveMotorcycleExpiryBlank()
+    {
+        Assert.Equal("A1", UpgradeCourseHelper.ResolveGplxClassForIssueDate("A1", new DateTime(2019, 9, 11)));
+        Assert.Equal("A1m", UpgradeCourseHelper.ResolveGplxClassForIssueDate("A1", new DateTime(2025, 9, 20)));
+        Assert.Equal("Am", UpgradeCourseHelper.ResolveGplxClassForIssueDate("A", new DateTime(2026, 9, 21)));
+        Assert.Equal("Cm", UpgradeCourseHelper.ResolveGplxClassForIssueDate("C", new DateTime(2025, 3, 1)));
+        Assert.Equal("C", UpgradeCourseHelper.ResolveGplxClassForIssueDate("C", new DateTime(2024, 12, 31)));
+
+        Assert.Equal(string.Empty, UpgradeCourseHelper.BuildExistingGplxExpirySql("A1", new DateTime(2019, 9, 11)));
+        Assert.Equal(string.Empty, UpgradeCourseHelper.BuildExistingGplxExpirySql("A1m", new DateTime(2025, 9, 20)));
+        Assert.Equal(string.Empty, UpgradeCourseHelper.BuildExistingGplxExpirySql("Am", new DateTime(2026, 9, 21)));
+        Assert.Equal("20350301", UpgradeCourseHelper.BuildExistingGplxExpirySql("Cm", new DateTime(2025, 3, 1)));
+        Assert.Equal("20341231", UpgradeCourseHelper.BuildExistingGplxExpirySql("B", new DateTime(2024, 12, 31)));
+    }
+
+    [Fact]
+    public void UpgradeCourse_MarksOnlyRowsMissingExcelGplxAsPlaceholderWithNotification()
+    {
+        var vm = new StudentAdmissionWorkspaceViewModel(new FakeAdmissionRepository());
+        var course = new Course("44001K261085", "DmK01", new DateTime(2026, 12, 16), new DateTime(2027, 2, 24));
+        var meta = new AdmissionCourseMetadata(
+            MaKH: "44001K261085",
+            MaHangGPLX: "E",
+            HangDaoTao: "Cm-Dm",
+            MinAge: 24,
+            MaxStudents: 50,
+            ExistingStudentCount: 0,
+            NextSoHoSoInt: 1,
+            ExistingNormalizedCccds: new HashSet<string>(StringComparer.OrdinalIgnoreCase),
+            UsedSoHoSoInts: new HashSet<int>(),
+            UsedSoHoSoRaw: new HashSet<string>(StringComparer.OrdinalIgnoreCase));
+
+        vm.SetCatalogAndCourseForTest(CreateSampleDvhcCatalog(), CreateSampleProvinces(), course, meta);
+
+        vm.LoadRawRowsForTest(
+        [
+            new("Sheet1", 2, "Trần Có Bằng", "Nam", new DateTime(1988, 4, 14), "14/04/1988", "044088001111", "Phường Đồng Hới, Quảng Trị",
+                GplxSo: "440088001111", GplxNgayCap: new DateTime(2021, 5, 10), GplxHangRaw: "C"),
+            new("Sheet1", 3, "Lê Thiếu Bằng", "Nam", new DateTime(1987, 6, 20), "20/06/1987", "044087002222", "Phường Đồng Hới, Quảng Trị")
+        ]);
+
+        Assert.True(vm.IsUpgradeCourse);
+
+        Assert.True(vm.PreviewRows[0].HasExcelGplx);
+        Assert.False(vm.PreviewRows[0].UsesUpgradeGplxPlaceholder);
+        Assert.Contains("C [Cũ]", vm.PreviewRows[0].GplxPreviewDisplay);
+
+        Assert.False(vm.PreviewRows[1].HasExcelGplx);
+        Assert.True(vm.PreviewRows[1].UsesUpgradeGplxPlaceholder);
+        Assert.Equal(StudentAdmissionRowStatus.ValidWithNote, vm.PreviewRows[1].Status);
+        Assert.Contains("placeholder", vm.PreviewRows[1].IssuesText, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("1 HV nâng hạng trống GPLX", vm.StatusMessage);
+    }
+
     private sealed class FakeAdmissionRepository : IStudentAdmissionRepository
     {
         public int LastWrittenCount { get; private set; }

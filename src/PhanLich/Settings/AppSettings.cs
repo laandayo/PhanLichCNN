@@ -11,6 +11,7 @@ public sealed class AppSettings
     public string LastDatabase { get; set; } = string.Empty;
     public bool UseWindowsAuthentication { get; set; } = true;
     public string LastUserName { get; set; } = string.Empty;
+    public string LastPasswordProtected { get; set; } = string.Empty;
     public int DefaultStartHour { get; set; } = 8;
     public int DefaultStartMinute { get; set; } = 0;
     public int DefaultEndHour { get; set; } = 17;

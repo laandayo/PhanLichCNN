@@ -76,7 +76,11 @@ public sealed record ExcelStudentAdmissionRawRow(
     string NgayCapRaw = "",
     string SoDienThoai = "",
     string SoHoSoRaw = "",
-    string GhiChu = "");
+    string GhiChu = "",
+    string GplxSo = "",
+    DateTime? GplxNgayCap = null,
+    string GplxNgayCapRaw = "",
+    string GplxHangRaw = "");
 
 public enum DvhcMatchKind
 {
@@ -143,6 +147,51 @@ public static class UpgradeCourseHelper
             ngayCap.ToString("yyyyMMdd", CultureInfo.InvariantCulture),
             ngayHh.ToString("yyyyMMdd", CultureInfo.InvariantCulture));
     }
+
+    public static bool IsMotorcycleLicenseClass(string? rawClass)
+    {
+        if (string.IsNullOrWhiteSpace(rawClass)) return false;
+        var clean = rawClass.Trim().ToUpperInvariant().Replace(".", string.Empty);
+        return clean is "A" or "A1" or "A2" or "A3" or "A4" or "A1M" or "AM" or "A01";
+    }
+
+    public static string ResolveGplxClassForIssueDate(string? rawClass, DateTime? issueDate)
+    {
+        if (string.IsNullOrWhiteSpace(rawClass)) return string.Empty;
+        var clean = rawClass.Trim().ToUpperInvariant();
+        var isNew2025 = issueDate is DateTime dt && dt.Year >= 2025;
+
+        if (isNew2025)
+        {
+            return clean switch
+            {
+                "A1" or "A1M" => "A1m",
+                "A" or "A2" or "AM" => "Am",
+                "A.01" or "A01" => "A.01",
+                "B01" or "B11" or "B.01" => "B.01",
+                "C" or "CM" => "Cm",
+                "D" or "DM" => "Dm",
+                _ => clean
+            };
+        }
+
+        return clean switch
+        {
+            "A1M" => "A1",
+            "AM" or "A" => "A2",
+            "CM" => "C",
+            "DM" => "D",
+            _ => clean
+        };
+    }
+
+    public static string BuildExistingGplxExpirySql(string? resolvedClass, DateTime? issueDate)
+    {
+        if (issueDate is not DateTime dt || IsMotorcycleLicenseClass(resolvedClass))
+            return string.Empty;
+
+        return dt.AddYears(10).ToString("yyyyMMdd", CultureInfo.InvariantCulture);
+    }
 }
 
 public sealed record StudentAdmissionBatchOptions(
@@ -198,6 +247,10 @@ public sealed class StudentAdmissionPreviewRow : INotifyPropertyChanged
     private DvhcMatchKind _dvhcMatchKind = DvhcMatchKind.Unmatched;
     private string? _dvhcMatchNote;
     private string _ghiChu = string.Empty;
+    private string _gplxSo = string.Empty;
+    private string _gplxNgayCapInput = string.Empty;
+    private string _gplxHangRaw = string.Empty;
+    private bool _usesUpgradeGplxPlaceholder;
     private StudentAdmissionRowStatus _status = StudentAdmissionRowStatus.InvalidError;
     private string _issuesText = string.Empty;
 
@@ -439,6 +492,86 @@ public sealed class StudentAdmissionPreviewRow : INotifyPropertyChanged
             _ghiChu = cleaned;
             OnPropertyChanged();
         }
+    }
+
+    public string GplxSo
+    {
+        get => _gplxSo;
+        set
+        {
+            var cleaned = value?.Trim() ?? string.Empty;
+            if (_gplxSo == cleaned) return;
+            _gplxSo = cleaned;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(HasExcelGplx));
+            OnPropertyChanged(nameof(GplxPreviewDisplay));
+        }
+    }
+
+    public DateTime? GplxNgayCap { get; private set; }
+
+    public string GplxNgayCapInput
+    {
+        get => _gplxNgayCapInput;
+        set
+        {
+            var cleaned = value?.Trim() ?? string.Empty;
+            if (_gplxNgayCapInput == cleaned) return;
+            _gplxNgayCapInput = cleaned;
+            GplxNgayCap = StudentIdentityNormalizer.TryParseDate(cleaned, out var dt) ? dt : null;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(GplxNgayCap));
+            OnPropertyChanged(nameof(GplxPreviewDisplay));
+        }
+    }
+
+    public string GplxHangRaw
+    {
+        get => _gplxHangRaw;
+        set
+        {
+            var cleaned = value?.Trim() ?? string.Empty;
+            if (_gplxHangRaw == cleaned) return;
+            _gplxHangRaw = cleaned;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(GplxPreviewDisplay));
+        }
+    }
+
+    public bool HasExcelGplx => !string.IsNullOrWhiteSpace(_gplxSo);
+
+    public bool UsesUpgradeGplxPlaceholder
+    {
+        get => _usesUpgradeGplxPlaceholder;
+        set
+        {
+            if (_usesUpgradeGplxPlaceholder == value) return;
+            _usesUpgradeGplxPlaceholder = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(GplxPreviewDisplay));
+        }
+    }
+
+    public string GplxPreviewDisplay
+    {
+        get
+        {
+            if (HasExcelGplx)
+            {
+                var resolved = UpgradeCourseHelper.ResolveGplxClassForIssueDate(_gplxHangRaw, GplxNgayCap);
+                var kindLabel = GplxNgayCap is DateTime d && d.Year >= 2025 ? "Mới" : "Cũ";
+                var datePart = GplxNgayCap is DateTime dt ? $" · {dt:dd/MM/yyyy}" : string.Empty;
+                var clsPart = string.IsNullOrWhiteSpace(resolved) ? string.Empty : $"{resolved} [{kindLabel}] · ";
+                return $"{clsPart}{_gplxSo}{datePart}";
+            }
+            return _usesUpgradeGplxPlaceholder ? "⚠ Trống GPLX (Placeholder)" : "—";
+        }
+    }
+
+    public void NotifyGplxDisplayChanged()
+    {
+        OnPropertyChanged(nameof(HasExcelGplx));
+        OnPropertyChanged(nameof(GplxPreviewDisplay));
     }
 
     public StudentAdmissionRowStatus Status

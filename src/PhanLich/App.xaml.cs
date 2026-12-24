@@ -37,6 +37,7 @@ public partial class App : Application
             var mainWindow = new MainWindow();
             MainWindow = mainWindow;
             ShutdownMode = ShutdownMode.OnMainWindowClose;
+            mainWindow.WindowState = WindowState.Maximized;
             mainWindow.Show();
             mainWindow.Activate();
 

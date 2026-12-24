@@ -411,6 +411,12 @@
 
           <DataGridTextColumn Header="Mã ĐVHC" Binding="{Binding MaDvhcCode}" IsReadOnly="True" Width="74"/>
 
+          <DataGridTextColumn Header="GPLX đã có"
+                              Binding="{Binding GplxPreviewDisplay}"
+                              ElementStyle="{StaticResource WrapGridCellTextStyle}"
+                              IsReadOnly="True"
+                              Width="185"/>
+
           <DataGridTextColumn Header="Chi tiết kiểm tra / Lưu ý"
                               Binding="{Binding IssuesText}"
                               ElementStyle="{StaticResource WrapGridCellTextStyle}"
