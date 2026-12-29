@@ -70,6 +70,7 @@ public sealed class GplxStudentResultRepository : IStudentResultRepository
                     NgayNhanHoSo = t.NgayNhanHoSo ?? p.NgayNhanHoSo,
                     NgayNhanHoSoDisplay = !string.IsNullOrWhiteSpace(t.NgayNhanHoSoDisplay) ? t.NgayNhanHoSoDisplay : p.NgayNhanHoSoDisplay,
                     GplxDaCoSummary = !string.IsNullOrWhiteSpace(t.GplxDaCoSummary) ? t.GplxDaCoSummary : p.GplxDaCoSummary,
+                    CanBoTuyenSinh = !string.IsNullOrWhiteSpace(t.CanBoTuyenSinh) ? t.CanBoTuyenSinh : p.CanBoTuyenSinh,
                     ExistingSoGiayCNTN = t.ExistingSoGiayCNTN ?? p.ExistingSoGiayCNTN,
                     ExistingDiemLyThuyet = t.ExistingDiemLyThuyet ?? p.ExistingDiemLyThuyet,
                     ExistingDiemMoPhong = t.ExistingDiemMoPhong ?? p.ExistingDiemMoPhong,
@@ -389,6 +390,13 @@ public sealed class GplxStudentResultRepository : IStudentResultRepository
             ("lx", lxCols, "DienThoai"), ("lx", lxCols, "SoDT"), ("lx", lxCols, "SoDienThoai"), ("lx", lxCols, "SDT"), ("lx", lxCols, "DiDong"),
             ("hs", hsCols, "DienThoai"), ("hs", hsCols, "SoDT"), ("hs", hsCols, "SoDienThoai"));
         AddFirstAvailable("GhiChu", ("hs", hsCols, "GhiChu"), ("lx", lxCols, "GhiChu"));
+        AddFirstAvailable("CanBoTuyenSinh",
+            ("hs", hsCols, "CanBoTuyenSinh"), ("hs", hsCols, "TenCanBoTuyenSinh"),
+            ("hs", hsCols, "CBTS"), ("hs", hsCols, "CanBoTS"),
+            ("hs", hsCols, "NguoiTuyenSinh"), ("hs", hsCols, "NguoiGioiThieu"),
+            ("hs", hsCols, "NguoiNhanHSo"), ("hs", hsCols, "NguoiNhanHoSo"),
+            ("lx", lxCols, "CanBoTuyenSinh"), ("lx", lxCols, "NguoiTuyenSinh"),
+            ("lx", lxCols, "NguoiNhanHSo"), ("lx", lxCols, "NguoiNhanHoSo"));
         AddFirstAvailable("HangDaoTao",
             ("hs", hsCols, "HangDaoTao"), ("lx", lxCols, "HangDaoTao"),
             ("hs", hsCols, "HangGPLX"), ("lx", lxCols, "HangGPLX"));
@@ -1324,6 +1332,9 @@ public sealed class GplxStudentResultRepository : IStudentResultRepository
             var soGplxDaCo = ReadText("SoGPLXDaCo", "SoGPLX_DaCo", "GPLXDaCo", "SoGPLXHienCo", "SoGPLXCu");
             var hangGplxDaCo = ReadText("HangGPLXDaCo", "HangGPLX_DaCo", "HangGPLXHienCo", "HangGPLXCu");
             var gplxDaCoSummary = FormatExistingLicensePair(hangGplxDaCo, soGplxDaCo);
+            var canBoTuyenSinh = ReadText(
+                "CanBoTuyenSinh", "TenCanBoTuyenSinh", "CBTS", "CanBoTS",
+                "NguoiTuyenSinh", "NguoiGioiThieu", "NguoiNhanHSo", "NguoiNhanHoSo", "TenNguoiNhanHSo");
 
             list.Add(new CourseStudentRecord(
                 MaDK: maDK,
@@ -1354,7 +1365,8 @@ public sealed class GplxStudentResultRepository : IStudentResultRepository
                 NgayCapCccdDisplay: ngayCapStr,
                 NgayNhanHoSo: ngayNhanDt,
                 NgayNhanHoSoDisplay: ngayNhanStr,
-                GplxDaCoSummary: gplxDaCoSummary));
+                GplxDaCoSummary: gplxDaCoSummary,
+                CanBoTuyenSinh: canBoTuyenSinh));
         }
 
         return list;

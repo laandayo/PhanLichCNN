@@ -35,7 +35,8 @@ public sealed record CourseStudentRecord(
     string NgayCapCccdDisplay = "",
     DateTime? NgayNhanHoSo = null,
     string NgayNhanHoSoDisplay = "",
-    string GplxDaCoSummary = "")
+    string GplxDaCoSummary = "",
+    string CanBoTuyenSinh = "")
 {
     public int? BirthYear => NgaySinh?.Year
         ?? (StudentIdentityNormalizer.TryExtractBirthYear(NgaySinhDisplay, null, out var y) ? y : null);

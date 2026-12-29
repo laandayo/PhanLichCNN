@@ -26,6 +26,7 @@ public partial class MainWindow : Window
     private readonly StudentAdmissionPage _admissionPage;
     private readonly StudentExamResultsPage _examResultsPage;
     private readonly TuitionReconciliationPage _tuitionPage;
+    private readonly PhotoAuditPage _photoAuditPage;
     private readonly CourseResourcesPage _coursePage;
     private readonly OverviewPage _overviewPage;
     private readonly TeacherSchedulePage _teachersPage;
@@ -43,6 +44,7 @@ public partial class MainWindow : Window
         _admissionPage = new StudentAdmissionPage(_shell);
         _examResultsPage = new StudentExamResultsPage(_shell);
         _tuitionPage = new TuitionReconciliationPage(_shell);
+        _photoAuditPage = new PhotoAuditPage(_shell);
         _coursePage = new CourseResourcesPage(_shell);
         _overviewPage = new OverviewPage(_shell);
         _teachersPage = new TeacherSchedulePage(_shell);
@@ -164,6 +166,7 @@ public partial class MainWindow : Window
         NavAdmissionText.Visibility = vis;
         NavExamResultsText.Visibility = vis;
         NavTuitionText.Visibility = vis;
+        NavPhotoAuditText.Visibility = vis;
         NavCourseText.Visibility = vis;
         NavOverviewText.Visibility = vis;
         NavTeachersText.Visibility = vis;
@@ -174,7 +177,7 @@ public partial class MainWindow : Window
         foreach (var radio in new[]
         {
             NavAssign, NavBatch, NavTeacherWork, NavCourse,
-            NavAdmission, NavExamResults, NavTuition,
+            NavAdmission, NavExamResults, NavTuition, NavPhotoAudit,
             NavOverview, NavTeachers, NavVehicles, NavSettings
         })
         {
@@ -226,6 +229,12 @@ public partial class MainWindow : Window
                 PageHost.Content = _tuitionPage;
                 PageTitleText.Text = "Đối soát Học phí";
                 PageSubtitleText.Text = "So sánh học viên khóa học với File Đã nộp tiền (Họ tên, CCCD/CMND, Năm sinh) & xuất danh sách Lớp chuẩn";
+                break;
+            case AppPageId.PhotoAudit:
+                NavPhotoAudit.IsChecked = true;
+                PageHost.Content = _photoAuditPage;
+                PageTitleText.Text = "Dò ảnh";
+                PageSubtitleText.Text = "Đối chiếu đường dẫn ảnh theo Mã học viên (MaDK), phát hiện hồ sơ thiếu ảnh và hiển thị Cán bộ tuyển sinh";
                 break;
             case AppPageId.CourseResources:
                 NavCourse.IsChecked = true;
@@ -406,6 +415,7 @@ public partial class MainWindow : Window
     private void NavAdmission_Checked(object sender, RoutedEventArgs e) { if (IsLoaded && PageHost.Content != _admissionPage) NavigateToPage(AppPageId.StudentAdmission); }
     private void NavExamResults_Checked(object sender, RoutedEventArgs e) { if (IsLoaded && PageHost.Content != _examResultsPage) NavigateToPage(AppPageId.StudentExamResults); }
     private void NavTuition_Checked(object sender, RoutedEventArgs e) { if (IsLoaded && PageHost.Content != _tuitionPage) NavigateToPage(AppPageId.TuitionReconciliation); }
+    private void NavPhotoAudit_Checked(object sender, RoutedEventArgs e) { if (IsLoaded && PageHost.Content != _photoAuditPage) NavigateToPage(AppPageId.PhotoAudit); }
     private void NavCourse_Checked(object sender, RoutedEventArgs e) { if (IsLoaded && PageHost.Content != _coursePage) NavigateToPage(AppPageId.CourseResources); }
     private void NavOverview_Checked(object sender, RoutedEventArgs e) { if (IsLoaded && PageHost.Content != _overviewPage) NavigateToPage(AppPageId.Overview); }
     private void NavTeachers_Checked(object sender, RoutedEventArgs e) { if (IsLoaded && PageHost.Content != _teachersPage) NavigateToPage(AppPageId.Teachers); }
@@ -433,6 +443,7 @@ public partial class MainWindow : Window
     private void CtxGoAdmission_Click(object sender, RoutedEventArgs e) => NavigateToPage(AppPageId.StudentAdmission);
     private void CtxGoExamResults_Click(object sender, RoutedEventArgs e) => NavigateToPage(AppPageId.StudentExamResults);
     private void CtxGoTuition_Click(object sender, RoutedEventArgs e) => NavigateToPage(AppPageId.TuitionReconciliation);
+    private void CtxGoPhotoAudit_Click(object sender, RoutedEventArgs e) => NavigateToPage(AppPageId.PhotoAudit);
     private void CtxGoCourse_Click(object sender, RoutedEventArgs e) => NavigateToPage(AppPageId.CourseResources);
     private void CtxCopySelectedCourse_Click(object sender, RoutedEventArgs e) => DataGridContextHelper.CopyToClipboard(_shell.SelectedCourse?.MaKH);
 

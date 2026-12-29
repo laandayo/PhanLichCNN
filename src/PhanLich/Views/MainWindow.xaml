@@ -136,6 +136,15 @@
               </StackPanel>
             </RadioButton>
 
+            <RadioButton x:Name="NavPhotoAudit" GroupName="MainNav" Style="{StaticResource NavRadioStyle}" Checked="NavPhotoAudit_Checked" ToolTip="Dò ảnh hồ sơ theo Mã học viên &amp; Cán bộ tuyển sinh">
+              <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Border Width="22" Height="22" VerticalAlignment="Center">
+                  <Path Style="{StaticResource NavVectorIconStyle}" Data="{StaticResource IconPhotoAuditGeometry}"/>
+                </Border>
+                <TextBlock x:Name="NavPhotoAuditText" Text="Dò ảnh" Margin="9,0,0,0" VerticalAlignment="Center"/>
+              </StackPanel>
+            </RadioButton>
+
             <TextBlock x:Name="NavGroupLookupLabel" Text="TRA CỨU LỊCH" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}" Margin="12,12,0,4"/>
 
             <RadioButton x:Name="NavOverview" GroupName="MainNav" Style="{StaticResource NavRadioStyle}" Checked="NavOverview_Checked" ToolTip="Lịch Tổng quát xuyên khóa học">
@@ -215,6 +224,7 @@
                 <MenuItem Header="🪪 Nhập hồ sơ Học viên từ Excel cho khóa này" Click="CtxGoAdmission_Click"/>
                 <MenuItem Header="🎓 Nhập điểm Đào tạo cho khóa này" Click="CtxGoExamResults_Click"/>
                 <MenuItem Header="💳 Đối soát Học phí &amp; Xuất danh sách lớp" Click="CtxGoTuition_Click"/>
+                <MenuItem Header="📷 Dò ảnh hồ sơ theo Mã học viên" Click="CtxGoPhotoAudit_Click"/>
                 <MenuItem Header="📚 Xem chi tiết Tài nguyên &amp; Lịch khóa này" Click="CtxGoCourse_Click"/>
                 <Separator/>
                 <MenuItem Header="📋 Copy Mã khóa học đang chọn" Click="CtxCopySelectedCourse_Click"/>

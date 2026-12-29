@@ -17,6 +17,7 @@ public enum AppPageId
     StudentAdmission,
     StudentExamResults,
     TuitionReconciliation,
+    PhotoAudit,
     Overview,
     Teachers,
     Vehicles,
@@ -38,6 +39,7 @@ public sealed class AppShellController
     public StudentAdmissionWorkspaceViewModel StudentAdmissionWorkspace { get; }
     public StudentExamWorkspaceViewModel StudentExamWorkspace { get; }
     public TuitionReconciliationViewModel TuitionWorkspace { get; }
+    public PhotoAuditViewModel PhotoAuditWorkspace { get; }
 
     public SqlConnectionSettings? LastSuccessfulSettings { get; private set; }
     public DatabaseCapabilities? Capabilities { get; private set; }
@@ -78,7 +80,7 @@ public sealed class AppShellController
     public bool CanWriteTeacherWorkSchedules => Capabilities?.CanWriteTeacherWorkSchedules == true;
     public bool CanWriteStudentExamResults => Capabilities?.CanWriteStudentExamResults == true;
     public bool CanWriteStudentAdmissions => Capabilities?.CanWriteStudentAdmissions == true;
-    public bool IsIdle => !IsBusy && !Workspace.IsBusy && !TeacherWorkWorkspace.IsBusy && !StudentAdmissionWorkspace.IsBusy && !StudentExamWorkspace.IsBusy && !TuitionWorkspace.IsBusy;
+    public bool IsIdle => !IsBusy && !Workspace.IsBusy && !TeacherWorkWorkspace.IsBusy && !StudentAdmissionWorkspace.IsBusy && !StudentExamWorkspace.IsBusy && !TuitionWorkspace.IsBusy && !PhotoAuditWorkspace.IsBusy;
 
     public event Action? StateChanged;
     public event Action<AppPageId>? NavigationRequested;
@@ -110,8 +112,16 @@ public sealed class AppShellController
         StudentExamWorkspace = new StudentExamWorkspaceViewModel(StudentResultRepository);
         StudentExamWorkspace.PropertyChanged += (_, _) => RaiseStateChanged();
 
+        PhotoAuditWorkspace = new PhotoAuditViewModel();
+        PhotoAuditWorkspace.PropertyChanged += (_, _) => RaiseStateChanged();
+
         TuitionWorkspace = new TuitionReconciliationViewModel(StudentResultRepository);
-        TuitionWorkspace.PropertyChanged += (_, _) => RaiseStateChanged();
+        TuitionWorkspace.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is nameof(TuitionReconciliationViewModel.PaidFileBadge) or nameof(TuitionReconciliationViewModel.Summary))
+                PhotoAuditWorkspace.UpdateTuitionRecruitersSnapshot(TuitionWorkspace.PreviewRows);
+            RaiseStateChanged();
+        };
 
         var (defStart, defEnd) = CourseDateRules.SuggestDefaultWindow(null, Settings);
         QuickStartText = ScheduleDateParser.Format(defStart);
@@ -383,6 +393,7 @@ public sealed class AppShellController
         {
             TuitionWorkspace.SetCourseStudents(course, StudentExamWorkspace.LoadedCourseStudents);
             StudentAdmissionWorkspace.UpdateExistingCourseStudentsSnapshot(StudentExamWorkspace.LoadedCourseStudents);
+            PhotoAuditWorkspace.SetCourseStudents(course, StudentExamWorkspace.LoadedCourseStudents, TuitionWorkspace.PreviewRows);
         }
 
         RefreshExplorerPresentation();
@@ -451,6 +462,7 @@ public sealed class AppShellController
         var settings = RequireActiveConnection();
         await StudentExamWorkspace.LoadCourseStudentsAsync(settings, course);
         TuitionWorkspace.SetCourseStudents(course, StudentExamWorkspace.LoadedCourseStudents);
+        PhotoAuditWorkspace.SetCourseStudents(course, StudentExamWorkspace.LoadedCourseStudents, TuitionWorkspace.PreviewRows);
         if (Capabilities?.HasDmDvhc == true)
             await StudentAdmissionWorkspace.LoadCourseContextAsync(settings, course, StudentExamWorkspace.LoadedCourseStudents);
         RaiseStateChanged();
@@ -476,6 +488,7 @@ public sealed class AppShellController
         StudentAdmissionWorkspace.ResetSession();
         StudentExamWorkspace.ResetSession();
         TuitionWorkspace.ResetSession();
+        PhotoAuditWorkspace.ResetSession();
         RaiseStateChanged();
     }
 

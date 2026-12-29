@@ -1,0 +1,135 @@
+<UserControl x:Class="PhanLich.Views.Pages.PhotoAuditPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Grid>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="*"/>
+    </Grid.RowDefinitions>
+
+    <!-- Row 0: Course Banner &amp; Action Buttons -->
+    <Border Grid.Row="0" Style="{StaticResource CardBorderStyle}" Margin="0,0,0,8" Padding="12,10">
+      <StackPanel>
+        <DockPanel>
+          <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center">
+            <Button x:Name="ReloadCourseBtn" Content="🔄 Dò lại từ DB" Padding="10,6" Click="ReloadCourse_Click"/>
+            <Button x:Name="ImportRecruiterBtn" Content="📂 Nạp Excel CBTS" Padding="10,6" ToolTip="Tùy chọn: Nạp file Excel/CSV có cột 'Cán bộ tuyển sinh' để ghép thêm nếu DB chưa có" Click="ImportRecruiter_Click"/>
+            <Button x:Name="ClearRecruiterBtn" Content="🧹 Xóa Excel" Padding="8,6" Visibility="Collapsed" Click="ClearRecruiter_Click"/>
+            <Button x:Name="VerifyDiskBtn" Content="🔍 Kiểm tra file UNC" Padding="10,6" ToolTip="Kiểm tra file ảnh có thực sự tồn tại trên đường dẫn máy chủ (VD: \\192.168.1.100\CSDT\...)" Click="VerifyDisk_Click"/>
+            <Button x:Name="ExportExcelBtn" Style="{StaticResource SuccessButtonStyle}" Content="📥 Xuất Excel" Padding="12,6" Click="ExportExcel_Click"/>
+          </WrapPanel>
+
+          <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+            <TextBlock x:Name="CourseBannerTitle" Text="Dò ảnh hồ sơ theo Mã học viên" FontWeight="Bold" FontSize="13.5"/>
+            <TextBlock x:Name="CourseBannerSub"
+                       Text="Đối chiếu trường Đường dẫn ảnh với Mã học viên (MaDK) để tìm hồ sơ còn thiếu ảnh và Cán bộ tuyển sinh phụ trách."
+                       FontSize="11.5"
+                       Foreground="{DynamicResource TextSecondaryBrush}"
+                       TextTrimming="CharacterEllipsis"/>
+          </StackPanel>
+        </DockPanel>
+
+        <TextBlock x:Name="RecruiterFileBadgeText"
+                   Text="Chưa nạp file Excel Cán bộ TS (tự lấy từ DB / tab Đối soát Học phí nếu có)"
+                   FontSize="11.5"
+                   Foreground="{DynamicResource TextMutedBrush}"
+                   Margin="2,6,0,0"
+                   TextTrimming="CharacterEllipsis"/>
+      </StackPanel>
+    </Border>
+
+    <!-- Row 1: Filters, Search &amp; Summary Counters -->
+    <Border Grid.Row="1" Style="{StaticResource CardBorderStyle}" Margin="0,0,0,8" Padding="12,8">
+      <StackPanel>
+        <WrapPanel VerticalAlignment="Center">
+          <TextBlock Text="Trạng thái:" FontWeight="SemiBold" VerticalAlignment="Center" Margin="2,4,5,4"/>
+          <ComboBox x:Name="FilterStatusBox" Width="255" SelectedIndex="0" SelectionChanged="Filter_Changed">
+            <ComboBoxItem Content="Tất cả học viên trong khóa" Tag="ALL"/>
+            <ComboBoxItem Content="✖ Còn thiếu đường dẫn ảnh" Tag="MISSING"/>
+            <ComboBoxItem Content="⚠ Thiếu ảnh / Lệch Mã HV / Thiếu file UNC" Tag="ANY_ISSUE"/>
+            <ComboBoxItem Content="✔ Đã có đường dẫn ảnh khớp Mã HV" Tag="OK"/>
+          </ComboBox>
+
+          <TextBlock Text="Cán bộ TS:" FontWeight="SemiBold" VerticalAlignment="Center" Margin="12,4,5,4"/>
+          <ComboBox x:Name="RecruiterFilterBox" Width="190" SelectedIndex="0" SelectionChanged="Filter_Changed"/>
+
+          <TextBlock Text="Tìm:" VerticalAlignment="Center" Margin="12,4,5,4"/>
+          <TextBox x:Name="SearchBox" Width="190" ToolTip="Tìm theo Mã học viên, Số HS, Họ tên, CCCD, Cán bộ TS hoặc Đường dẫn ảnh" TextChanged="SearchBox_TextChanged"/>
+
+          <Button x:Name="AutoFitColsBtn" Content="↔ Vừa cột" Padding="8,5" Margin="8,2,0,2" Click="AutoFitCols_Click"/>
+        </WrapPanel>
+
+        <Border Style="{StaticResource SubtlePanelStyle}" Margin="2,6,2,0" Padding="10,6">
+          <DockPanel>
+            <TextBlock DockPanel.Dock="Right"
+                       x:Name="SummaryCountersText"
+                       Text="Tổng: 0 · Đủ ảnh: 0 · Thiếu ảnh: 0 · Lệch Mã HV: 0"
+                       FontWeight="Bold"
+                       FontSize="12"
+                       Foreground="{DynamicResource AccentBrush}"
+                       Margin="12,0,0,0"/>
+            <TextBlock x:Name="StatusBannerText"
+                       Text="Chọn khóa học trên thanh tiêu đề để tự động dò đường dẫn ảnh theo Mã học viên."
+                       FontSize="12"
+                       Foreground="{DynamicResource TextSecondaryBrush}"
+                       TextWrapping="Wrap"/>
+          </DockPanel>
+        </Border>
+      </StackPanel>
+    </Border>
+
+    <!-- Row 2: Photo Audit DataGrid -->
+    <DataGrid Grid.Row="2"
+              x:Name="PhotoAuditGrid"
+              AutoGenerateColumns="False"
+              IsReadOnly="True"
+              CanUserAddRows="False"
+              CanUserDeleteRows="False"
+              CanUserSortColumns="True"
+              SelectionMode="Single"
+              SelectionChanged="PhotoAuditGrid_SelectionChanged"
+              PreviewMouseRightButtonDown="Grid_PreviewMouseRightButtonDown">
+      <DataGrid.ContextMenu>
+        <ContextMenu>
+          <MenuItem Header="📋 Copy Mã học viên (MaDK)" Click="CtxCopyMaDk_Click"/>
+          <MenuItem Header="📋 Copy Họ và tên" Click="CtxCopyName_Click"/>
+          <MenuItem Header="📋 Copy Cán bộ tuyển sinh" Click="CtxCopyRecruiter_Click"/>
+          <MenuItem Header="📋 Copy Đường dẫn ảnh" Click="CtxCopyPhotoPath_Click"/>
+          <Separator/>
+          <MenuItem Header="↔ Tự giãn toàn bộ cột vừa chữ" Click="AutoFitCols_Click"/>
+        </ContextMenu>
+      </DataGrid.ContextMenu>
+
+      <DataGrid.RowStyle>
+        <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
+          <Style.Triggers>
+            <DataTrigger Binding="{Binding StatusCode}" Value="MISSING">
+              <Setter Property="Background" Value="{DynamicResource DangerSubtleBrush}"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding StatusCode}" Value="DISK_MISSING">
+              <Setter Property="Background" Value="{DynamicResource DangerSubtleBrush}"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding StatusCode}" Value="MISMATCH">
+              <Setter Property="Background" Value="{DynamicResource WarningSubtleBrush}"/>
+            </DataTrigger>
+          </Style.Triggers>
+        </Style>
+      </DataGrid.RowStyle>
+
+      <DataGrid.Columns>
+        <DataGridTextColumn Header="STT" Binding="{Binding Stt}" Width="48"/>
+        <DataGridTextColumn Header="Số HS" Binding="{Binding SoHoSo}" Width="66"/>
+        <DataGridTextColumn Header="Mã học viên (MaDK)" Binding="{Binding MaDK}" Width="160"/>
+        <DataGridTextColumn Header="Họ và tên" Binding="{Binding HoVaTen}" Width="180"/>
+        <DataGridTextColumn Header="Ngày sinh" Binding="{Binding NgaySinhDisplay}" Width="92"/>
+        <DataGridTextColumn Header="CCCD / HC" Binding="{Binding SoCCCD}" Width="118"/>
+        <DataGridTextColumn Header="SĐT" Binding="{Binding SoDienThoai}" Width="100"/>
+        <DataGridTextColumn Header="Cán bộ tuyển sinh" Binding="{Binding CanBoTuyenSinhDisplay}" Width="165"/>
+        <DataGridTextColumn Header="Trạng thái ảnh" Binding="{Binding StatusBadge}" Width="165"/>
+        <DataGridTextColumn Header="Đường dẫn ảnh" Binding="{Binding DuongDanAnh}" ElementStyle="{StaticResource WrapGridCellTextStyle}" Width="300" MinWidth="220"/>
+        <DataGridTextColumn Header="Chi tiết đối chiếu" Binding="{Binding DetailNote}" ElementStyle="{StaticResource WrapGridCellTextStyle}" Width="260" MinWidth="210"/>
+      </DataGrid.Columns>
+    </DataGrid>
+  </Grid>
+</UserControl>
