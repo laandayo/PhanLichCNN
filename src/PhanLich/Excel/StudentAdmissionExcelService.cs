@@ -23,7 +23,8 @@ public sealed class StudentAdmissionExcelService
         int ColSoHoSo,
         int ColGplxNumber,
         int ColGplxIssueDate,
-        int ColGplxClass);
+        int ColGplxClass,
+        int ColCanBoTS);
 
     public IReadOnlyList<ExcelSheetInspection> InspectWorkbookSheets(string path)
     {
@@ -162,6 +163,7 @@ public sealed class StudentAdmissionExcelService
                     ? ReadDateCell(sheet.Cell(r, c.ColGplxIssueDate))
                     : (null, string.Empty);
                 var gplxHangRaw = c.ColGplxClass > 0 ? GetCleanText(sheet.Cell(r, c.ColGplxClass)) : string.Empty;
+                var canBoTuyenSinh = c.ColCanBoTS > 0 ? GetCleanText(sheet.Cell(r, c.ColCanBoTS)) : string.Empty;
 
                 results.Add(new ExcelStudentAdmissionRawRow(
                     SheetName: sheet.Name,
@@ -179,7 +181,8 @@ public sealed class StudentAdmissionExcelService
                     GplxSo: gplxSo,
                     GplxNgayCap: gplxNgayCap,
                     GplxNgayCapRaw: gplxNgayCapRaw,
-                    GplxHangRaw: gplxHangRaw));
+                    GplxHangRaw: gplxHangRaw,
+                    CanBoTuyenSinh: canBoTuyenSinh));
             }
         }
 
@@ -281,7 +284,8 @@ public sealed class StudentAdmissionExcelService
                 GplxSo: gplxSo,
                 GplxNgayCap: gplxNgayCap,
                 GplxNgayCapRaw: gplxNgayCap is not null ? gplxNgayCap.Value.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture) : gplxNgayCapRaw,
-                GplxHangRaw: gplxHangRaw));
+                GplxHangRaw: gplxHangRaw,
+                CanBoTuyenSinh: CellAt(row, cols.ColCanBoTS)));
         }
 
         if (results.Count == 0)
@@ -435,10 +439,15 @@ public sealed class StudentAdmissionExcelService
             }
         }
 
+        var colCanBoTS = Claim(h =>
+            h is "can bo tuyen sinh" or "can bo ts" or "cbts" or "cb tuyen sinh" or
+                 "nguoi tuyen sinh" or "nguoi gioi thieu" or "nguoi nhan ho so" or "nguoi nhan hs" ||
+            h.Contains("can bo tuyen sinh") || h.Contains("can bo ts") || h.Contains("tuyen sinh"));
+
         return new ColumnMapping(
             colHoDem, colTen, colFullName, colGender, colDob,
             colIdCard, colMaSv, colAddress, colNgayCap, colPhone, colSoHoSo,
-            colGplxNumber, colGplxIssueDate, colGplxClass);
+            colGplxNumber, colGplxIssueDate, colGplxClass, colCanBoTS);
     }
 
     private static bool ColumnLooksLikeAddress(IXLWorksheet sheet, int col, int headerRow, int lastRow)

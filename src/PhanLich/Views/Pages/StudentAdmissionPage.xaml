@@ -417,6 +417,10 @@
                               IsReadOnly="True"
                               Width="185"/>
 
+          <DataGridTextColumn Header="Cán bộ TS ✎"
+                              Binding="{Binding CanBoTuyenSinh, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                              Width="145"/>
+
           <DataGridTextColumn Header="Chi tiết kiểm tra / Lưu ý"
                               Binding="{Binding IssuesText}"
                               ElementStyle="{StaticResource WrapGridCellTextStyle}"

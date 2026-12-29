@@ -6,6 +6,7 @@ using System.Runtime.CompilerServices;
 using ClosedXML.Excel;
 using PhanLich.Excel;
 using PhanLich.Models;
+using PhanLich.Services;
 
 namespace PhanLich.ViewModels;
 
@@ -14,14 +15,22 @@ public sealed class PhotoAuditViewModel : INotifyPropertyChanged
     public const string EmptyRecruiterFilterToken = "(Chưa có CBTS)";
 
     private readonly TuitionExcelService _recruiterExcel = new();
+    private readonly StudentAdmissionExcelService _admissionExcel = new();
+    private readonly RecruiterCacheService _recruiterCache;
     private IReadOnlyList<CourseStudentRecord> _courseStudents = [];
     private IReadOnlyList<TuitionReconciliationPreviewRow> _tuitionRows = [];
+    private IReadOnlyList<ExcelStudentAdmissionRawRow> _admissionExcelRows = [];
     private IReadOnlyList<TuitionPaidExcelRow> _recruiterExcelRows = [];
     private IReadOnlyList<ExcelSheetInspection> _recruiterSheets = [];
     private IReadOnlyList<string> _selectedRecruiterSheets = [];
     private string? _recruiterFilePath;
     private bool _isBusy;
     private string _statusMessage = "Chọn khóa học trên thanh tiêu đề để tự động dò đường dẫn ảnh theo Mã học viên.";
+
+    public PhotoAuditViewModel(RecruiterCacheService? recruiterCache = null)
+    {
+        _recruiterCache = recruiterCache ?? new RecruiterCacheService();
+    }
 
     public ObservableCollection<PhotoAuditRow> Rows { get; } = [];
     public Course? CurrentCourse { get; private set; }
@@ -36,7 +45,7 @@ public sealed class PhotoAuditViewModel : INotifyPropertyChanged
         get
         {
             if (string.IsNullOrWhiteSpace(_recruiterFilePath))
-                return "Chưa nạp file Excel Cán bộ TS (tự lấy từ DB / tab Đối soát Học phí nếu có)";
+                return "Chưa nạp file Excel CBTS (tự lấy từ file Nhập hồ sơ / Đối soát Học phí / bộ nhớ cục bộ nếu có)";
             var sheetInfo = _selectedRecruiterSheets.Count == 1
                 ? $" [Sheet: {_selectedRecruiterSheets[0]}]"
                 : (_selectedRecruiterSheets.Count > 1 ? $" [{_selectedRecruiterSheets.Count} sheet]" : string.Empty);
@@ -93,14 +102,26 @@ public sealed class PhotoAuditViewModel : INotifyPropertyChanged
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
-    public IReadOnlyList<ExcelSheetInspection> InspectRecruiterFileSheets(string path) =>
-        _recruiterExcel.InspectWorkbookSheets(path);
+    public IReadOnlyList<ExcelSheetInspection> InspectRecruiterFileSheets(string path)
+    {
+        try
+        {
+            var sheets = _recruiterExcel.InspectWorkbookSheets(path);
+            if (sheets.Any(s => s.IsMatchingFormat))
+                return sheets;
+        }
+        catch (InvalidDataException) { }
+        catch (IOException) { }
+
+        return _admissionExcel.InspectWorkbookSheets(path);
+    }
 
     public void ResetSession()
     {
         CurrentCourse = null;
         _courseStudents = [];
         _tuitionRows = [];
+        _admissionExcelRows = [];
         _recruiterExcelRows = [];
         _recruiterSheets = [];
         _selectedRecruiterSheets = [];
@@ -124,6 +145,31 @@ public sealed class PhotoAuditViewModel : INotifyPropertyChanged
     public void UpdateTuitionRecruitersSnapshot(IReadOnlyList<TuitionReconciliationPreviewRow>? tuitionRows)
     {
         _tuitionRows = tuitionRows ?? [];
+        if (_tuitionRows.Count > 0)
+        {
+            _recruiterCache.UpsertEntries(_tuitionRows.Select(tr => (
+                (string?)tr.SoCCCD,
+                (string?)tr.HoVaTen,
+                tr.Student?.BirthYear,
+                (string?)tr.CanBoTuyenSinh)));
+        }
+
+        if (CurrentCourse is not null && _courseStudents.Count > 0)
+            RebuildAudit();
+    }
+
+    public void UpdateAdmissionRecruitersSnapshot(IReadOnlyList<ExcelStudentAdmissionRawRow>? admissionRows)
+    {
+        _admissionExcelRows = admissionRows ?? [];
+        if (_admissionExcelRows.Count > 0)
+        {
+            _recruiterCache.UpsertEntries(_admissionExcelRows.Select(ar => (
+                (string?)ar.SoCCCD,
+                (string?)ar.HoVaTen,
+                ar.NgaySinh?.Year,
+                (string?)ar.CanBoTuyenSinh)));
+        }
+
         if (CurrentCourse is not null && _courseStudents.Count > 0)
             RebuildAudit();
     }
@@ -137,14 +183,45 @@ public sealed class PhotoAuditViewModel : INotifyPropertyChanged
         IsBusy = true;
         try
         {
-            var sheets = inspectedSheets ?? await Task.Run(() => _recruiterExcel.InspectWorkbookSheets(path), ct);
+            var sheets = inspectedSheets ?? await Task.Run(() => InspectRecruiterFileSheets(path), ct);
             var chosen = selectedSheetNames is { Count: > 0 }
                 ? selectedSheetNames.ToList()
                 : sheets.Where(s => s.IsVisible && s.IsMatchingFormat).Select(s => s.SheetName).ToList();
             if (chosen.Count == 0 && sheets.Count > 0)
                 chosen = [sheets[0].SheetName];
 
-            var rows = await Task.Run(() => _recruiterExcel.ReadPaidStudentsFile(path, chosen), ct);
+            IReadOnlyList<TuitionPaidExcelRow> rows;
+            try
+            {
+                rows = await Task.Run(() => _recruiterExcel.ReadPaidStudentsFile(path, chosen), ct);
+            }
+            catch (InvalidDataException)
+            {
+                var admRows = await Task.Run(() => _admissionExcel.ReadProfilesFile(path, chosen), ct);
+                rows = admRows.Select(a => new TuitionPaidExcelRow(
+                    SheetName: a.SheetName,
+                    RowNumber: a.RowNumber,
+                    MaSV: string.Empty,
+                    HoVaTen: a.HoVaTen,
+                    NgaySinh: a.NgaySinh,
+                    NgaySinhRaw: a.NgaySinhRaw,
+                    NamSinh: a.NgaySinh?.Year,
+                    SoCCCD: a.SoCCCD,
+                    LopHocRaw: string.Empty,
+                    ShortClassCode: string.Empty,
+                    SoDienThoai: a.SoDienThoai,
+                    HoKhauThuongTru: a.HoKhauThuongTru,
+                    CanBoTuyenSinh: a.CanBoTuyenSinh,
+                    GhiChuFileNopTien: a.GhiChu,
+                    HocPhiDot1: string.Empty)).ToList();
+            }
+
+            _recruiterCache.UpsertEntries(rows.Select(er => (
+                (string?)er.SoCCCD,
+                (string?)er.HoVaTen,
+                er.NamSinh,
+                (string?)er.CanBoTuyenSinh)));
+
             _recruiterFilePath = path;
             _recruiterSheets = sheets;
             _selectedRecruiterSheets = chosen;
@@ -210,6 +287,23 @@ public sealed class PhotoAuditViewModel : INotifyPropertyChanged
                 recruiterByNameYear.TryAdd($"{normName}|{yr}", cbts);
         }
 
+        // Index optional admission Excel rows loaded in this session
+        var admissionByCccd = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var admissionByNameYear = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var ar in _admissionExcelRows)
+        {
+            var cbts = ar.CanBoTuyenSinh?.Trim() ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(cbts)) continue;
+
+            var normId = StudentIdentityNormalizer.NormalizeIdCard(ar.SoCCCD);
+            if (!string.IsNullOrWhiteSpace(normId))
+                admissionByCccd.TryAdd(normId, cbts);
+
+            var normName = StudentIdentityNormalizer.NormalizeUnsignedName(ar.HoVaTen);
+            if (!string.IsNullOrWhiteSpace(normName) && ar.NgaySinh is DateTime dob)
+                admissionByNameYear.TryAdd($"{normName}|{dob.Year}", cbts);
+        }
+
         string ResolveRecruiter(CourseStudentRecord st)
         {
             if (!string.IsNullOrWhiteSpace(st.MaDK) && recruiterByMaDk.TryGetValue(st.MaDK.Trim(), out var r1))
@@ -228,6 +322,19 @@ public sealed class PhotoAuditViewModel : INotifyPropertyChanged
 
             if (tuitionCbtsByMaDk.TryGetValue(st.MaDK, out var rTuition))
                 return rTuition;
+
+            if (!string.IsNullOrWhiteSpace(normId) && admissionByCccd.TryGetValue(normId, out var rAdm1))
+                return rAdm1;
+
+            if (!string.IsNullOrWhiteSpace(normName) && st.BirthYear is int yrAdm &&
+                admissionByNameYear.TryGetValue($"{normName}|{yrAdm}", out var rAdm2))
+            {
+                return rAdm2;
+            }
+
+            var cached = _recruiterCache.TryResolve(st.SoCCCD, st.HoVaTen, st.BirthYear);
+            if (!string.IsNullOrWhiteSpace(cached))
+                return cached;
 
             return st.CanBoTuyenSinh ?? string.Empty;
         }

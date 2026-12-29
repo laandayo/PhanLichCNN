@@ -55,6 +55,7 @@ public sealed class StudentAdmissionWorkspaceViewModel : INotifyPropertyChanged
     public IReadOnlyList<LicenseClassOption> TrainingClasses => _trainingClasses;
 
     public string? ImportFilePath => _importFilePath;
+    public IReadOnlyList<ExcelStudentAdmissionRawRow> LastImportedRawRows => _rawExcelRows;
     public IReadOnlyList<ExcelSheetInspection> FileSheets => _fileSheets;
     public IReadOnlyList<string> SelectedSheets => _selectedSheets;
     public bool CanSwitchSheet => !string.IsNullOrWhiteSpace(_importFilePath) && _fileSheets.Count > 1;
@@ -287,6 +288,7 @@ public sealed class StudentAdmissionWorkspaceViewModel : INotifyPropertyChanged
         _importFilePath = null;
         PreviewRows.Clear();
         ExistingCourseStudents.Clear();
+        OnPropertyChanged(nameof(LastImportedRawRows));
         StatusMessage = "Chưa kết nối CSDL — hãy kết nối SQL Server và chọn Khóa học để bắt đầu nhập hồ sơ.";
         NotifyAllSummaryProperties();
     }
@@ -394,6 +396,7 @@ public sealed class StudentAdmissionWorkspaceViewModel : INotifyPropertyChanged
 
         BuildPreviewFromRawRows(rawRows);
         OnPropertyChanged(nameof(ImportFilePath));
+        OnPropertyChanged(nameof(LastImportedRawRows));
         OnPropertyChanged(nameof(ImportFileBadge));
         OnPropertyChanged(nameof(CanSwitchSheet));
         OnPropertyChanged(nameof(HasLoadedFile));
@@ -407,6 +410,7 @@ public sealed class StudentAdmissionWorkspaceViewModel : INotifyPropertyChanged
         _selectedSheets = [];
         PreviewRows.Clear();
         OnPropertyChanged(nameof(ImportFilePath));
+        OnPropertyChanged(nameof(LastImportedRawRows));
         OnPropertyChanged(nameof(ImportFileBadge));
         OnPropertyChanged(nameof(CanSwitchSheet));
         OnPropertyChanged(nameof(HasLoadedFile));
@@ -441,6 +445,7 @@ public sealed class StudentAdmissionWorkspaceViewModel : INotifyPropertyChanged
         _fileSheets = [new ExcelSheetInspection("Sheet1", rawRows.Count + 2, true, true, "OK")];
         _selectedSheets = ["Sheet1"];
         BuildPreviewFromRawRows(rawRows);
+        OnPropertyChanged(nameof(LastImportedRawRows));
     }
 
     public void ApplySort(AdmissionSortMode sortMode)
@@ -1118,6 +1123,7 @@ public sealed class StudentAdmissionWorkspaceViewModel : INotifyPropertyChanged
                     IsManualNgayCap = hasExcelNgayCap,
                     ExcelAddressRaw = raw.HoKhauThuongTru,
                     GhiChu = string.Empty,
+                    CanBoTuyenSinh = raw.CanBoTuyenSinh.Trim(),
                     GplxSo = raw.GplxSo,
                     GplxNgayCapInput = raw.GplxNgayCap is DateTime gd
                         ? gd.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)

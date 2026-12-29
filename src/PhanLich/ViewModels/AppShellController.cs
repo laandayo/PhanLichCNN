@@ -107,7 +107,12 @@ public sealed class AppShellController
         TeacherWorkWorkspace.PropertyChanged += (_, _) => RaiseStateChanged();
 
         StudentAdmissionWorkspace = new StudentAdmissionWorkspaceViewModel(StudentAdmissionRepository);
-        StudentAdmissionWorkspace.PropertyChanged += (_, _) => RaiseStateChanged();
+        StudentAdmissionWorkspace.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(StudentAdmissionWorkspaceViewModel.LastImportedRawRows))
+                PhotoAuditWorkspace.UpdateAdmissionRecruitersSnapshot(StudentAdmissionWorkspace.LastImportedRawRows);
+            RaiseStateChanged();
+        };
 
         StudentExamWorkspace = new StudentExamWorkspaceViewModel(StudentResultRepository);
         StudentExamWorkspace.PropertyChanged += (_, _) => RaiseStateChanged();

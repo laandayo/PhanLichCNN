@@ -86,7 +86,8 @@ public sealed record ExcelStudentAdmissionRawRow(
     string GplxSo = "",
     DateTime? GplxNgayCap = null,
     string GplxNgayCapRaw = "",
-    string GplxHangRaw = "");
+    string GplxHangRaw = "",
+    string CanBoTuyenSinh = "");
 
 public enum DvhcMatchKind
 {
@@ -253,6 +254,7 @@ public sealed class StudentAdmissionPreviewRow : INotifyPropertyChanged
     private DvhcMatchKind _dvhcMatchKind = DvhcMatchKind.Unmatched;
     private string? _dvhcMatchNote;
     private string _ghiChu = string.Empty;
+    private string _canBoTuyenSinh = string.Empty;
     private string _gplxSo = string.Empty;
     private string _gplxNgayCapInput = string.Empty;
     private string _gplxHangRaw = string.Empty;
@@ -496,6 +498,18 @@ public sealed class StudentAdmissionPreviewRow : INotifyPropertyChanged
             var cleaned = value?.Trim() ?? string.Empty;
             if (_ghiChu == cleaned) return;
             _ghiChu = cleaned;
+            OnPropertyChanged();
+        }
+    }
+
+    public string CanBoTuyenSinh
+    {
+        get => _canBoTuyenSinh;
+        set
+        {
+            var cleaned = value?.Trim() ?? string.Empty;
+            if (_canBoTuyenSinh == cleaned) return;
+            _canBoTuyenSinh = cleaned;
             OnPropertyChanged();
         }
     }

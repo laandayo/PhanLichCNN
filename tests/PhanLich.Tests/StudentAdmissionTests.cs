@@ -623,6 +623,46 @@ public sealed class StudentAdmissionTests
         Assert.Equal("163", vm.PreviewRows[1].SoHoSo);
     }
 
+    [Fact]
+    public void ReadProfilesWorkbook_ExtractsCanBoTuyenSinhIntoPreviewAndRawSnapshot()
+    {
+        using var wb = new XLWorkbook();
+        var ws = wb.Worksheets.Add("Sheet1");
+        string[] headers = ["Họ và tên", "Giới tính", "Ngày sinh", "Số CCCD", "Hộ khẩu thường trú", "Cán bộ tuyển sinh"];
+        for (var i = 0; i < headers.Length; i++)
+            ws.Cell(1, i + 1).Value = headers[i];
+
+        ws.Cell(2, 1).Value = "Lê Minh Quân";
+        ws.Cell(2, 2).Value = "Nam";
+        ws.Cell(2, 3).Value = "12/04/1995";
+        ws.Cell(2, 4).Value = "044095001234";
+        ws.Cell(2, 5).Value = "Phường Đồng Hới, Quảng Trị";
+        ws.Cell(2, 6).Value = "Lê Tiến Dũng";
+
+        using var ms = new MemoryStream();
+        wb.SaveAs(ms);
+        ms.Position = 0;
+
+        var rows = _excel.ReadProfilesWorkbook(ms);
+        Assert.Single(rows);
+        Assert.Equal("Lê Tiến Dũng", rows[0].CanBoTuyenSinh);
+
+        var vm = new StudentAdmissionWorkspaceViewModel(new FakeAdmissionRepository());
+        var course = new Course("44001K261099", "B01K01", new DateTime(2026, 12, 16), new DateTime(2027, 2, 24));
+        var meta = new AdmissionCourseMetadata(
+            "44001K261099", "B.01", "B.01", 18, 200, 0, 1,
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase),
+            new HashSet<int>(),
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase));
+
+        vm.SetCatalogAndCourseForTest(CreateSampleDvhcCatalog(), CreateSampleProvinces(), course, meta);
+        vm.LoadRawRowsForTest(rows);
+
+        Assert.Single(vm.LastImportedRawRows);
+        Assert.Equal("Lê Tiến Dũng", vm.LastImportedRawRows[0].CanBoTuyenSinh);
+        Assert.Equal("Lê Tiến Dũng", vm.PreviewRows[0].CanBoTuyenSinh);
+    }
+
     private sealed class FakeAdmissionRepository : IStudentAdmissionRepository
     {
         public int LastWrittenCount { get; private set; }
