@@ -148,10 +148,10 @@ public sealed class GplxStudentAdmissionRepository : IStudentAdmissionRepository
 
         foreach (var row in selectedRows)
         {
-            if (string.IsNullOrWhiteSpace(row.HoVaTen) || string.IsNullOrWhiteSpace(row.SoHoSo))
+            if (string.IsNullOrWhiteSpace(row.HoVaTen))
             {
                 throw new InvalidOperationException(
-                    $"Hồ sơ dòng #{row.Stt} đang trống Họ và tên hoặc Số hồ sơ.");
+                    $"Hồ sơ dòng #{row.Stt} đang trống Họ và tên.");
             }
         }
 
@@ -177,11 +177,26 @@ public sealed class GplxStudentAdmissionRepository : IStudentAdmissionRepository
 
         try
         {
+            var (liveUsedInts, liveUsedRaw) = await ReadUsedSoHoSoInTransactionAsync(
+                connection,
+                transaction,
+                hsCols,
+                lxCols,
+                options.MaKH,
+                cancellationToken);
+            var nextCandidate = 1;
+
             var total = selectedRows.Count;
             for (var i = 0; i < total; i++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var row = selectedRows[i];
+
+                var effectiveSoHoSo = AllocateEffectiveSoHoSo(
+                    row.SoHoSo,
+                    liveUsedInts,
+                    liveUsedRaw,
+                    ref nextCandidate);
 
                 var fullName = uppercaseNames
                     ? VietnameseCccdHelper.NormalizeUpperFullName(row.HoVaTen)
@@ -252,7 +267,7 @@ public sealed class GplxStudentAdmissionRepository : IStudentAdmissionRepository
                     ["@p_MaHangGPLX"] = options.MaHangGPLX,
                     ["@p_HangDaoTao"] = options.HangDaoTao,
                     ["@p_MaDK"] = string.Empty,
-                    ["@p_SoHoSo"] = row.SoHoSo,
+                    ["@p_SoHoSo"] = effectiveSoHoSo,
                     ["@p_NguoiNhanHSo"] = options.NguoiNhanHoSo ?? string.Empty,
                     ["@p_HoVaTen"] = fullName,
                     ["@p_HoVaTenIn"] = fullName,
@@ -315,7 +330,7 @@ public sealed class GplxStudentAdmissionRepository : IStudentAdmissionRepository
                 if (await ReadTransactionCountAsync(connection, transaction) == 0)
                 {
                     throw new InvalidOperationException(
-                        $"Stored procedure đã tự hủy transaction tại hồ sơ #{row.SoHoSo} — {fullName} (CCCD: {row.SoCCCD}).");
+                        $"Stored procedure đã tự hủy transaction tại hồ sơ #{effectiveSoHoSo} — {fullName} (CCCD: {row.SoCCCD}).");
                 }
 
                 var outVal = pOutParam?.Value is null or DBNull
@@ -332,17 +347,20 @@ public sealed class GplxStudentAdmissionRepository : IStudentAdmissionRepository
                     hsCols,
                     options.MaKH,
                     generatedMaDk,
-                    row.SoHoSo,
+                    effectiveSoHoSo,
                     row.SoCCCD,
                     cancellationToken);
 
                 if (!verifiedInDb)
                 {
-                    var extraHint = outVal == -4
-                        ? " Gợi ý (mã -4): Kiểm tra điều kiện nâng hạng (Số năm lái xe, Số km lái xe tối thiểu — VD 50000, và thông tin GPLX hiện có)."
-                        : " Hãy kiểm tra CCCD hoặc Số hồ sơ có bị trùng trên hệ thống không.";
+                    var extraHint = outVal switch
+                    {
+                        -4 => " Gợi ý (mã -4): Kiểm tra điều kiện nâng hạng (Số năm lái xe, Số km lái xe tối thiểu — VD 50000, và thông tin GPLX hiện có).",
+                        -2 => " Gợi ý (mã -2): Trùng Số CCCD/CMND hoặc Số hồ sơ đã tồn tại trong khóa học (hoặc vượt sĩ số tối đa của khóa).",
+                        _ => " Hãy kiểm tra CCCD hoặc Số hồ sơ có bị trùng trên hệ thống không."
+                    };
                     throw new InvalidOperationException(
-                        $"Không tạo được hồ sơ #{row.SoHoSo} — {fullName} (CCCD: {row.SoCCCD}, mã trả về @p_out={outVal}).{extraHint}");
+                        $"Không tạo được hồ sơ #{effectiveSoHoSo} — {fullName} (CCCD: {row.SoCCCD}, mã trả về @p_out={outVal}).{extraHint}");
                 }
 
                 progress?.Report((i + 1, total, fullName));
@@ -616,40 +634,139 @@ public sealed class GplxStudentAdmissionRepository : IStudentAdmissionRepository
 
         var sql = $"SELECT lx.[MaDK], {soHoSoExpr} AS [SoHoSo], {cmtExpr} AS [SoCMT], {nameExpr} AS [HoVaTen], {dobExpr} AS [NgaySinh] FROM [dbo].[NguoiLX] lx {joinClause} WHERE {khFilter};";
 
-        await using var cmd = new SqlCommand(sql, connection);
+        await using (var cmd = new SqlCommand(sql, connection))
+        {
+            cmd.Parameters.Add(new SqlParameter("@maKH", SqlDbType.NVarChar, 50) { Value = courseId });
+            await using var reader = await cmd.ExecuteReaderAsync(ct);
+            while (await reader.ReadAsync(ct))
+            {
+                count++;
+                var maDk = SafeString(reader, 0);
+                var soHoSo = SafeString(reader, 1);
+                if (!string.IsNullOrWhiteSpace(soHoSo))
+                {
+                    usedRaw.Add(soHoSo);
+                    if (int.TryParse(soHoSo, NumberStyles.Integer, CultureInfo.InvariantCulture, out var num) && num > 0)
+                        usedInts.Add(num);
+                }
+
+                var cmt = StudentIdentityNormalizer.NormalizeIdCard(SafeString(reader, 2));
+                if (!string.IsNullOrWhiteSpace(cmt))
+                    cccds.Add(cmt);
+
+                var hoTen = SafeString(reader, 3);
+                int? birthYear = null;
+                if (!reader.IsDBNull(4))
+                {
+                    var rawDobVal = reader.GetValue(4);
+                    if (rawDobVal is DateTime dtVal && dtVal.Year > 1900)
+                        birthYear = dtVal.Year;
+                    else if (StudentIdentityNormalizer.TryExtractBirthYear(Convert.ToString(rawDobVal, CultureInfo.InvariantCulture), null, out var parsedYr))
+                        birthYear = parsedYr;
+                }
+
+                identities.Add(new ExistingStudentIdentity(maDk, soHoSo, hoTen, birthYear, cmt));
+            }
+        }
+
+        // Supplement directly from dbo.NguoiLX_HoSo to guarantee 100% parity with PM4's SoHoSo collision check
+        // (even if any row exists in NguoiLX_HoSo without a matching NguoiLX row yet).
+        if (hasHoSo && hsCols.Contains("SoHoSo") && (hsCols.Contains("MaKhoaHoc") || hsCols.Contains("MaKH")))
+        {
+            var khCol = hsCols.Contains("MaKhoaHoc") ? "MaKhoaHoc" : "MaKH";
+            var hsSql = $"SELECT [SoHoSo] FROM [dbo].[NguoiLX_HoSo] WHERE [{khCol}] = @maKH AND [SoHoSo] IS NOT NULL;";
+            await using var hsCmd = new SqlCommand(hsSql, connection);
+            hsCmd.Parameters.Add(new SqlParameter("@maKH", SqlDbType.NVarChar, 50) { Value = courseId });
+            await using var hsReader = await hsCmd.ExecuteReaderAsync(ct);
+            while (await hsReader.ReadAsync(ct))
+            {
+                var raw = SafeString(hsReader, 0);
+                if (string.IsNullOrWhiteSpace(raw)) continue;
+                usedRaw.Add(raw);
+                if (int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var num) && num > 0)
+                    usedInts.Add(num);
+            }
+        }
+
+        return (count, usedInts, usedRaw, cccds, identities);
+    }
+
+    public static string AllocateEffectiveSoHoSo(
+        string? preferredSoHoSo,
+        HashSet<int> usedInts,
+        HashSet<string> usedRaw,
+        ref int nextCandidate)
+    {
+        var preferred = preferredSoHoSo?.Trim() ?? string.Empty;
+        if (!string.IsNullOrWhiteSpace(preferred))
+        {
+            var isPreferredInt = int.TryParse(preferred, NumberStyles.Integer, CultureInfo.InvariantCulture, out var prefNum) && prefNum > 0;
+            var collides = usedRaw.Contains(preferred) ||
+                           (isPreferredInt && usedInts.Contains(prefNum));
+            if (!collides)
+            {
+                usedRaw.Add(preferred);
+                if (isPreferredInt)
+                    usedInts.Add(prefNum);
+                return preferred;
+            }
+        }
+
+        if (nextCandidate < 1)
+            nextCandidate = 1;
+
+        while (usedInts.Contains(nextCandidate) ||
+               usedRaw.Contains(VietnameseCccdHelper.FormatSoHoSo(nextCandidate)))
+        {
+            nextCandidate++;
+        }
+
+        var allocated = VietnameseCccdHelper.FormatSoHoSo(nextCandidate);
+        usedInts.Add(nextCandidate);
+        usedRaw.Add(allocated);
+        nextCandidate++;
+        return allocated;
+    }
+
+    private static async Task<(HashSet<int> UsedInts, HashSet<string> UsedRaw)> ReadUsedSoHoSoInTransactionAsync(
+        SqlConnection connection,
+        SqlTransaction transaction,
+        HashSet<string> hsCols,
+        HashSet<string> lxCols,
+        string courseId,
+        CancellationToken ct)
+    {
+        var usedInts = new HashSet<int>();
+        var usedRaw = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        string? sql = null;
+        if (hsCols.Contains("SoHoSo") && (hsCols.Contains("MaKhoaHoc") || hsCols.Contains("MaKH")))
+        {
+            var khCol = hsCols.Contains("MaKhoaHoc") ? "MaKhoaHoc" : "MaKH";
+            sql = $"SELECT [SoHoSo] FROM [dbo].[NguoiLX_HoSo] WHERE [{khCol}] = @maKH AND [SoHoSo] IS NOT NULL;";
+        }
+        else if (lxCols.Contains("SoHoSo") && (lxCols.Contains("MaKhoaHoc") || lxCols.Contains("MaKH")))
+        {
+            var khCol = lxCols.Contains("MaKhoaHoc") ? "MaKhoaHoc" : "MaKH";
+            sql = $"SELECT [SoHoSo] FROM [dbo].[NguoiLX] WHERE [{khCol}] = @maKH AND [SoHoSo] IS NOT NULL;";
+        }
+
+        if (sql is null)
+            return (usedInts, usedRaw);
+
+        await using var cmd = new SqlCommand(sql, connection, transaction) { CommandTimeout = 20 };
         cmd.Parameters.Add(new SqlParameter("@maKH", SqlDbType.NVarChar, 50) { Value = courseId });
         await using var reader = await cmd.ExecuteReaderAsync(ct);
         while (await reader.ReadAsync(ct))
         {
-            count++;
-            var maDk = SafeString(reader, 0);
-            var soHoSo = SafeString(reader, 1);
-            if (!string.IsNullOrWhiteSpace(soHoSo))
-            {
-                usedRaw.Add(soHoSo);
-                if (int.TryParse(soHoSo, NumberStyles.Integer, CultureInfo.InvariantCulture, out var num) && num > 0)
-                    usedInts.Add(num);
-            }
-
-            var cmt = StudentIdentityNormalizer.NormalizeIdCard(SafeString(reader, 2));
-            if (!string.IsNullOrWhiteSpace(cmt))
-                cccds.Add(cmt);
-
-            var hoTen = SafeString(reader, 3);
-            int? birthYear = null;
-            if (!reader.IsDBNull(4))
-            {
-                var rawDobVal = reader.GetValue(4);
-                if (rawDobVal is DateTime dtVal && dtVal.Year > 1900)
-                    birthYear = dtVal.Year;
-                else if (StudentIdentityNormalizer.TryExtractBirthYear(Convert.ToString(rawDobVal, CultureInfo.InvariantCulture), null, out var parsedYr))
-                    birthYear = parsedYr;
-            }
-
-            identities.Add(new ExistingStudentIdentity(maDk, soHoSo, hoTen, birthYear, cmt));
+            var raw = SafeString(reader, 0);
+            if (string.IsNullOrWhiteSpace(raw)) continue;
+            usedRaw.Add(raw);
+            if (int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var num) && num > 0)
+                usedInts.Add(num);
         }
 
-        return (count, usedInts, usedRaw, cccds, identities);
+        return (usedInts, usedRaw);
     }
 
     private static async Task<bool> VerifyInsertedStudentInTransactionAsync(

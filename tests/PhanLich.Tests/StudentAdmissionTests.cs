@@ -547,15 +547,92 @@ public sealed class StudentAdmissionTests
         Assert.Contains("1 HV nâng hạng trống GPLX", vm.StatusMessage);
     }
 
+    [Fact]
+    public void AllocateEffectiveSoHoSo_SkipsAlreadyTakenNumbers()
+    {
+        var usedInts = new HashSet<int> { 161, 162 };
+        var usedRaw = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "161", "162" };
+        var nextCandidate = 161;
+
+        var first = GplxStudentAdmissionRepository.AllocateEffectiveSoHoSo("161", usedInts, usedRaw, ref nextCandidate);
+        var second = GplxStudentAdmissionRepository.AllocateEffectiveSoHoSo("162", usedInts, usedRaw, ref nextCandidate);
+        var third = GplxStudentAdmissionRepository.AllocateEffectiveSoHoSo("165", usedInts, usedRaw, ref nextCandidate);
+
+        Assert.Equal("163", first);
+        Assert.Equal("164", second);
+        Assert.Equal("165", third);
+        Assert.Contains(163, usedInts);
+        Assert.Contains(164, usedInts);
+        Assert.Contains(165, usedInts);
+    }
+
+    [Fact]
+    public async Task RefreshCourseMetadataBeforeWriteAsync_ReassignsTakenSoHoSoAndUnchecksExisting()
+    {
+        var repo = new FakeAdmissionRepository();
+        var vm = new StudentAdmissionWorkspaceViewModel(repo);
+        var course = new Course("44001K261099", "B01K01", new DateTime(2026, 12, 16), new DateTime(2027, 2, 24));
+        var staleMeta = new AdmissionCourseMetadata(
+            MaKH: "44001K261099",
+            MaHangGPLX: "B.01",
+            HangDaoTao: "B.01",
+            MinAge: 18,
+            MaxStudents: 200,
+            ExistingStudentCount: 160,
+            NextSoHoSoInt: 161,
+            ExistingNormalizedCccds: new HashSet<string>(StringComparer.OrdinalIgnoreCase),
+            UsedSoHoSoInts: new HashSet<int>(Enumerable.Range(1, 160)),
+            UsedSoHoSoRaw: new HashSet<string>(Enumerable.Range(1, 160).Select(VietnameseCccdHelper.FormatSoHoSo), StringComparer.OrdinalIgnoreCase));
+
+        vm.SetCatalogAndCourseForTest(CreateSampleDvhcCatalog(), CreateSampleProvinces(), course, staleMeta);
+        vm.LoadRawRowsForTest(
+        [
+            new("Sheet1", 2, "Phạm Thị Hà", "Nữ", new DateTime(1998, 5, 10), "10/05/1998", "044198005343", "Phường Đồng Hới, Quảng Trị"),
+            new("Sheet1", 3, "Nguyễn Văn Mới", "Nam", new DateTime(1995, 3, 15), "15/03/1995", "044095009999", "Phường Đồng Hới, Quảng Trị")
+        ]);
+
+        Assert.Equal("161", vm.PreviewRows[0].SoHoSo);
+        Assert.Equal("162", vm.PreviewRows[1].SoHoSo);
+
+        // Simulate PM4 / another PC adding student #161 (Phạm Thị Hà) and #162 on SQL Server before we press Save
+        repo.NextMetadata = new AdmissionCourseMetadata(
+            MaKH: "44001K261099",
+            MaHangGPLX: "B.01",
+            HangDaoTao: "B.01",
+            MinAge: 18,
+            MaxStudents: 200,
+            ExistingStudentCount: 162,
+            NextSoHoSoInt: 163,
+            ExistingNormalizedCccds: new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "044198005343" },
+            UsedSoHoSoInts: new HashSet<int>(Enumerable.Range(1, 162)),
+            UsedSoHoSoRaw: new HashSet<string>(Enumerable.Range(1, 162).Select(VietnameseCccdHelper.FormatSoHoSo), StringComparer.OrdinalIgnoreCase),
+            ExistingIdentities: [new ExistingStudentIdentity("44001-20261229-000161", "161", "PHẠM THỊ HÀ", 1998, "044198005343")]);
+
+        var settings = new SqlConnectionSettings("localhost", "GPLX", false, "sa", "pwd");
+        var refresh = await vm.RefreshCourseMetadataBeforeWriteAsync(settings);
+
+        Assert.Equal(1, refresh.NewlyDetectedAlreadyInCourseCount);
+        Assert.Equal(1, refresh.ReassignedSoHoSoCount);
+        Assert.Equal(161, refresh.PreviousNextSoHoSo);
+        Assert.Equal(163, refresh.LatestNextSoHoSo);
+
+        Assert.False(vm.PreviewRows[0].IsSelectedToImport);
+        Assert.True(vm.PreviewRows[0].IsAlreadyInCourse);
+
+        Assert.True(vm.PreviewRows[1].IsSelectedToImport);
+        Assert.Equal("163", vm.PreviewRows[1].SoHoSo);
+    }
+
     private sealed class FakeAdmissionRepository : IStudentAdmissionRepository
     {
         public int LastWrittenCount { get; private set; }
+        public AdmissionCourseMetadata? NextMetadata { get; set; }
 
         public Task<StudentAdmissionCatalogBundle> LoadCatalogBundleAsync(SqlConnectionSettings settings, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
 
         public Task<AdmissionCourseMetadata> LoadCourseAdmissionMetadataAsync(SqlConnectionSettings settings, string courseId, CancellationToken cancellationToken = default) =>
-            Task.FromResult(new AdmissionCourseMetadata(
+            Task.FromResult(NextMetadata ?? new AdmissionCourseMetadata(
                 courseId, "C1", "C1", 18, 50, LastWrittenCount, LastWrittenCount + 1,
                 new HashSet<string>(StringComparer.OrdinalIgnoreCase),
                 new HashSet<int>(),

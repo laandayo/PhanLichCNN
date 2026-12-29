@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using Microsoft.Win32;
+using PhanLich.Database;
 using PhanLich.Models;
 using PhanLich.ViewModels;
 using PhanLich.Views.Dialogs;
@@ -635,8 +636,51 @@ public partial class StudentAdmissionPage : UserControl
             return;
         }
 
+        SqlConnectionSettings settings;
+        AdmissionPreWriteRefreshResult refreshInfo;
+        try
+        {
+            settings = _shell.RequireActiveConnection();
+            _shell.SetBusy(true, "Đang kiểm tra Số hồ sơ hiện tại của khóa trên SQL Server…");
+            refreshInfo = await Vm.RefreshCourseMetadataBeforeWriteAsync(settings);
+        }
+        catch (Exception ex)
+        {
+            _shell.ReportError("Không thể kiểm tra Số hồ sơ hiện tại trên SQL Server", ex);
+            return;
+        }
+        finally
+        {
+            _shell.SetBusy(false);
+            RefreshView();
+        }
+
+        selected = Vm.PreviewRows.Where(r => r.IsSelectedToImport).ToList();
+        if (selected.Count == 0)
+        {
+            _shell.RequestMessage(
+                refreshInfo.NewlyDetectedAlreadyInCourseCount > 0
+                    ? $"Tất cả {refreshInfo.NewlyDetectedAlreadyInCourseCount} học viên đã chọn đều đã tồn tại trong khóa học trên SQL Server. Không còn hồ sơ mới nào để nhập."
+                    : "Chưa có dòng hồ sơ nào được tích chọn để nhập vào khóa học.");
+            return;
+        }
+
         var firstShs = selected.First().SoHoSo;
         var lastShs = selected.Last().SoHoSo;
+        var refreshLines = new List<string>();
+        if (refreshInfo.ReassignedSoHoSoCount > 0)
+        {
+            refreshLines.Add(
+                $"• 🔄 Đã tự cập nhật Số hồ sơ cho {refreshInfo.ReassignedSoHoSoCount} học viên theo dữ liệu mới nhất trên SQL (tiếp theo: {VietnameseCccdHelper.FormatSoHoSo(refreshInfo.PreviousNextSoHoSo)} → {VietnameseCccdHelper.FormatSoHoSo(refreshInfo.LatestNextSoHoSo)}).");
+        }
+        if (refreshInfo.NewlyDetectedAlreadyInCourseCount > 0)
+        {
+            refreshLines.Add(
+                $"• ⏭ Đã tự bỏ tích {refreshInfo.NewlyDetectedAlreadyInCourseCount} học viên vừa phát hiện đã có sẵn trong khóa.");
+        }
+        var refreshWarningBlock = refreshLines.Count > 0
+            ? "\n" + string.Join("\n", refreshLines)
+            : string.Empty;
         var forcedRedCount = selected.Count(r => !r.CanImport);
         var forcedWarningLine = forcedRedCount > 0
             ? $"\n• ⚠ LƯU Ý: Bạn đang chủ động tích gộp {forcedRedCount} hồ sơ báo đỏ (dưới tuổi / có sai sót) để nhập chung luôn!"
@@ -668,6 +712,7 @@ public partial class StudentAdmissionPage : UserControl
             $"• Khóa học: {course.DisplayName}\n" +
             $"• Hạng GPLX / Hệ đào tạo: {Vm.SelectedHangGPLX} / {Vm.SelectedHangDaoTao}\n" +
             $"• Dải Số hồ sơ: {firstShs} → {lastShs}" +
+            refreshWarningBlock +
             capacityLine +
             upgradeLine +
             forcedWarningLine + "\n" +
@@ -685,7 +730,6 @@ public partial class StudentAdmissionPage : UserControl
 
         try
         {
-            var settings = _shell.RequireActiveConnection();
             _shell.SetBusy(true, $"Đang thu nhận 0/{selected.Count} hồ sơ học viên vào khóa {course.MaKH}…");
             _shell.ReportProgress(0, $"Đang thu nhận 0/{selected.Count} hồ sơ…");
 

@@ -686,6 +686,79 @@ public sealed class StudentAdmissionWorkspaceViewModel : INotifyPropertyChanged
         ReevaluateAllRows(autoSelectValid: false);
     }
 
+    public async Task<AdmissionPreWriteRefreshResult> RefreshCourseMetadataBeforeWriteAsync(
+        SqlConnectionSettings settings,
+        CancellationToken ct = default)
+    {
+        if (CurrentCourse is null)
+            throw new InvalidOperationException("Chưa chọn Khóa học đích.");
+
+        var prevNext = CourseMetadata?.NextSoHoSoInt ?? 1;
+        var prevSnapshot = PreviewRows.ToDictionary(
+            r => r,
+            r => (SoHoSo: r.SoHoSo, Already: r.IsAlreadyInCourse, WasSelected: r.IsSelectedToImport));
+
+        CourseMetadata = await _repository.LoadCourseAdmissionMetadataAsync(settings, CurrentCourse.MaKH, ct);
+        OnPropertyChanged(nameof(CourseMetadata));
+
+        var usedRaw = CourseMetadata.UsedSoHoSoRaw ?? new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var usedInts = CourseMetadata.UsedSoHoSoInts ?? new HashSet<int>();
+
+        RefreshAlreadyInCourseFlags();
+
+        var newlyAlreadyCount = 0;
+        _suppressRowCallbacks = true;
+        try
+        {
+            foreach (var r in PreviewRows)
+            {
+                var prev = prevSnapshot[r];
+                if (!prev.Already && r.IsAlreadyInCourse && r.IsSelectedToImport && !r.IsForceSelectedByUser)
+                {
+                    r.SuppressCallbacks = true;
+                    r.IsSelectedToImport = false;
+                    r.SuppressCallbacks = false;
+                    newlyAlreadyCount++;
+                }
+
+                if (r.IsManualSoHoSo && !string.IsNullOrWhiteSpace(r.SoHoSo))
+                {
+                    var isNum = int.TryParse(r.SoHoSo, NumberStyles.Integer, CultureInfo.InvariantCulture, out var mNum) && mNum > 0;
+                    if (usedRaw.Contains(r.SoHoSo) || (isNum && usedInts.Contains(mNum)))
+                    {
+                        r.IsManualSoHoSo = false;
+                    }
+                }
+            }
+        }
+        finally
+        {
+            _suppressRowCallbacks = false;
+        }
+
+        ResequenceSoHoSo(overwriteManual: false);
+
+        var reassignedCount = 0;
+        foreach (var r in PreviewRows)
+        {
+            if (r.IsSelectedToImport &&
+                prevSnapshot.TryGetValue(r, out var prev) &&
+                !string.Equals(prev.SoHoSo, r.SoHoSo, StringComparison.OrdinalIgnoreCase))
+            {
+                reassignedCount++;
+            }
+        }
+
+        ReevaluateAllRows(autoSelectValid: false);
+        NotifyAllSummaryProperties();
+
+        return new AdmissionPreWriteRefreshResult(
+            reassignedCount,
+            newlyAlreadyCount,
+            prevNext,
+            CourseMetadata.NextSoHoSoInt);
+    }
+
     public async Task<int> WriteSelectedToDatabaseAsync(
         SqlConnectionSettings settings,
         IProgress<(int Completed, int Total, string CurrentStudent)>? progress = null,

@@ -19,7 +19,6 @@ public sealed class ScheduleConflictEngineTests
     [InlineData(8, 10, 8, 9, true)] // contained
     [InlineData(8, 12, 9, 10, true)] // strictly contained
     [InlineData(8, 9, 7, 11, true)] // enclosing
-    [InlineData(8, 10, 8, 9, true)] // same start
     [InlineData(8, 10, 9, 10, true)] // same end
     public void Overlaps_FollowsHalfOpenRangeRule(int aStart, int aEnd, int bStart, int bEnd, bool expected)
     {

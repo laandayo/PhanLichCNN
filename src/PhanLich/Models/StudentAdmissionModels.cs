@@ -63,6 +63,12 @@ public sealed record AdmissionCourseMetadata(
     IReadOnlySet<string> UsedSoHoSoRaw,
     IReadOnlyList<ExistingStudentIdentity>? ExistingIdentities = null);
 
+public sealed record AdmissionPreWriteRefreshResult(
+    int ReassignedSoHoSoCount,
+    int NewlyDetectedAlreadyInCourseCount,
+    int PreviousNextSoHoSo,
+    int LatestNextSoHoSo);
+
 public sealed record ExcelStudentAdmissionRawRow(
     string SheetName,
     int RowNumber,

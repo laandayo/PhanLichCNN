@@ -61,11 +61,17 @@ public sealed class PhotoAuditTests
         var tuitionRow = new TuitionReconciliationPreviewRow
         {
             Stt = 2,
-            Student = missingStudent,
-            MatchedExcelRow = new TuitionPaidExcelRow(
-                "Sheet1", 5, "", "LÊ THỊ B", new DateTime(1998, 8, 20), "20/08/1998", 1998,
-                "044198000222", "BK234A1", "A1", "0912345678", "", "Dương Văn Thành", "", "")
+            Student = missingStudent
         };
+        tuitionRow.ApplyMatchResult(
+            new TuitionPaidExcelRow(
+                "Sheet1", 5, "", "LÊ THỊ B", new DateTime(1998, 8, 20), "20/08/1998", 1998,
+                "044198000222", "BK234A1", "A1", "0912345678", "", "Dương Văn Thành", "", ""),
+            TuitionMatchStatus.PaidExactMatch,
+            "Khớp",
+            fillPhoneFromExcelWhenDbEmpty: true,
+            extractShortClassIntoNote: true,
+            autoSelectForExport: true);
 
         var vm = new PhotoAuditViewModel();
         vm.SetCourseStudents(course, [validStudent, missingStudent, mismatchStudent], [tuitionRow]);
