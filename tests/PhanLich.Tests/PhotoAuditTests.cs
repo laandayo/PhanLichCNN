@@ -1,6 +1,7 @@
 using System.IO;
 using PhanLich.Models;
 using PhanLich.Services;
+using PhanLich.Settings;
 using PhanLich.ViewModels;
 using Xunit;
 
@@ -150,6 +151,54 @@ public sealed class PhotoAuditTests
             var vm2 = new PhotoAuditViewModel(new RecruiterCacheService(tempCache));
             vm2.SetCourseStudents(course, [student]);
             Assert.Equal("Phan Thị Cẩm", vm2.Rows[0].CanBoTuyenSinh);
+        }
+        finally
+        {
+            if (File.Exists(tempCache)) File.Delete(tempCache);
+        }
+    }
+
+    [Fact]
+    public void PhotoAuditViewModel_ResolvesRecruiterFromCompanionDbEntriesAndSettingsSanitize()
+    {
+        var tempCache = Path.Combine(Path.GetTempPath(), $"phanlich-cbts-comp-{Guid.NewGuid():N}.json");
+        try
+        {
+            var settings = new AppSettings { CompanionDatabase = "  " }.Sanitize();
+            Assert.Equal("PhanLich_Support", settings.CompanionDatabase);
+
+            var course = new Course("44001K261100", "BK236", new DateTime(2026, 12, 22), new DateTime(2027, 3, 2));
+            var byCccd = new CourseStudentRecord(
+                MaDK: "44001-20261222-000001",
+                MaKH: course.MaKH,
+                HoVaTen: "LÊ MINH A",
+                NgaySinh: new DateTime(1994, 4, 1),
+                NgaySinhDisplay: "01/04/1994",
+                SoCCCD: "044094001122",
+                HangDaoTao: "B",
+                SoHoSo: "001",
+                DuongDanAnh: "");
+            var byNameYear = new CourseStudentRecord(
+                MaDK: "44001-20261222-000002",
+                MaKH: course.MaKH,
+                HoVaTen: "ĐOÀN THỊ ĐÓA",
+                NgaySinh: new DateTime(1997, 9, 15),
+                NgaySinhDisplay: "15/09/1997",
+                SoCCCD: "044197009999",
+                HangDaoTao: "B",
+                SoHoSo: "002",
+                DuongDanAnh: "");
+
+            var vm = new PhotoAuditViewModel(new RecruiterCacheService(tempCache));
+            vm.SetCourseStudents(course, [byCccd, byNameYear]);
+            vm.UpdateCompanionDbRecruiters(
+            [
+                new RecruiterCompanionEntry(course.MaKH, "044094001122", "Lê Minh A", 1994, "Lê Tiến Dũng"),
+                new RecruiterCompanionEntry(course.MaKH, "044197008888", "Đoàn Thị Đóa", 1997, "Phan Hồ Bắc")
+            ]);
+
+            Assert.Equal("Lê Tiến Dũng", vm.Rows[0].CanBoTuyenSinh);
+            Assert.Equal("Phan Hồ Bắc", vm.Rows[1].CanBoTuyenSinh);
         }
         finally
         {

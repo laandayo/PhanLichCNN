@@ -48,6 +48,17 @@ public partial class SettingsConnectionPage : UserControl
                 PasswordBox.Password = s.UseWindowsAuthentication
                     ? string.Empty
                     : LocalSecretProtector.Unprotect(s.LastPasswordProtected);
+
+                CompanionEnabledCheck.IsChecked = s.CompanionDbEnabled;
+                CompanionServerBox.Text = s.CompanionServer;
+                CompanionDatabaseBox.Text = string.IsNullOrWhiteSpace(s.CompanionDatabase)
+                    ? RecruiterCompanionRepository.DefaultDatabaseName
+                    : s.CompanionDatabase;
+                CompanionWindowsAuthCheck.IsChecked = s.CompanionUseWindowsAuthentication;
+                CompanionUserBox.Text = s.CompanionUserName;
+                CompanionPasswordBox.Password = s.CompanionUseWindowsAuthentication
+                    ? string.Empty
+                    : LocalSecretProtector.Unprotect(s.CompanionPasswordProtected);
             }
 
             RememberConnCheck.IsChecked = s.RememberConnectionInfo;
@@ -66,6 +77,7 @@ public partial class SettingsConnectionPage : UserControl
             AutoLoadExplorerCheck.IsChecked = s.AutoLoadExplorerOnConnect;
             SettingsPathText.Text = _shell.SettingsService.ActiveFilePath;
             ApplyAuthInputState();
+            ApplyCompanionInputState();
         }
         finally { _syncingUi = false; }
     }
@@ -78,11 +90,15 @@ public partial class SettingsConnectionPage : UserControl
             var idle = _shell.IsIdle && !_isUpdating;
             TestConnBtn.IsEnabled = idle;
             DiscoverBtn.IsEnabled = idle;
+            CopyMainServerBtn.IsEnabled = idle;
+            TestCompanionBtn.IsEnabled = idle;
+            SaveCompanionBtn.IsEnabled = idle;
             CheckUpdateBtn.IsEnabled = idle;
             ApplyUpdateBtn.IsEnabled = idle && _latestUpdateCheck?.IsUpdateAvailable == true;
 
             ConnStatusText.Text = _shell.ConnectionBanner;
             CompatStatusText.Text = _shell.CompatibilityBanner;
+            CompanionStatusText.Text = _shell.CompanionConnectionBanner;
             CapabilityListBox.ItemsSource = _shell.CapabilityLines;
             ThemeModeBox.SelectedIndex = ThemeManager.IsDark ? 1 : 0;
             SettingsPathText.Text = _shell.SettingsService.ActiveFilePath;
@@ -102,6 +118,90 @@ public partial class SettingsConnectionPage : UserControl
         var winAuth = WindowsAuthCheck.IsChecked == true;
         UserBox.IsEnabled = !winAuth;
         PasswordBox.IsEnabled = !winAuth;
+    }
+
+    private void CompanionEnabled_Changed(object sender, RoutedEventArgs e)
+    {
+        if (!IsLoaded) return;
+        ApplyCompanionInputState();
+    }
+
+    private void CompanionAuthMode_Changed(object sender, RoutedEventArgs e)
+    {
+        if (!IsLoaded) return;
+        ApplyCompanionInputState();
+    }
+
+    private void ApplyCompanionInputState()
+    {
+        if (CompanionWindowsAuthCheck is null || CompanionUserBox is null || CompanionPasswordBox is null) return;
+        var winAuth = CompanionWindowsAuthCheck.IsChecked == true;
+        CompanionUserBox.IsEnabled = !winAuth;
+        CompanionPasswordBox.IsEnabled = !winAuth;
+    }
+
+    private SqlConnectionSettings ReadCandidateCompanionConnection() =>
+        new(
+            CompanionServerBox.Text,
+            CompanionDatabaseBox.Text,
+            CompanionWindowsAuthCheck.IsChecked == true,
+            CompanionUserBox.Text,
+            CompanionPasswordBox.Password);
+
+    private void CopyMainServer_Click(object sender, RoutedEventArgs e)
+    {
+        CompanionServerBox.Text = ServerBox.Text;
+        CompanionWindowsAuthCheck.IsChecked = WindowsAuthCheck.IsChecked == true;
+        CompanionUserBox.Text = UserBox.Text;
+        CompanionPasswordBox.Password = PasswordBox.Password;
+        if (string.IsNullOrWhiteSpace(CompanionDatabaseBox.Text))
+            CompanionDatabaseBox.Text = RecruiterCompanionRepository.DefaultDatabaseName;
+        ApplyCompanionInputState();
+    }
+
+    private async void TestCompanionConn_Click(object sender, RoutedEventArgs e)
+    {
+        var dbs = await _shell.TestCompanionConnectionAsync(ReadCandidateCompanionConnection());
+        if (dbs.Count > 0)
+        {
+            var currentText = CompanionDatabaseBox.Text;
+            CompanionDatabaseBox.ItemsSource = dbs;
+            CompanionDatabaseBox.Text = string.IsNullOrWhiteSpace(currentText)
+                ? RecruiterCompanionRepository.DefaultDatabaseName
+                : currentText;
+        }
+        RefreshFromShell();
+    }
+
+    private async void SaveCompanionConn_Click(object sender, RoutedEventArgs e)
+    {
+        var enabled = CompanionEnabledCheck.IsChecked == true;
+        var ok = await _shell.ConnectAndSaveCompanionDatabaseAsync(ReadCandidateCompanionConnection(), enabled);
+        RefreshFromShell();
+        if (ok && enabled)
+        {
+            _shell.RequestMessage(
+                $"Đã kết nối và khởi tạo sẵn bảng lưu Cán bộ tuyển sinh trên CSDL phụ:\nServer: {CompanionServerBox.Text.Trim()}\nDatabase: {CompanionDatabaseBox.Text.Trim()}\n\nTài khoản & mật khẩu đã được mã hóa DPAPI và lưu riêng trong settings.json.");
+        }
+    }
+
+    private void OpenCompanionScript_Click(object sender, RoutedEventArgs e)
+    {
+        var candidates = new[]
+        {
+            Path.Combine(AppContext.BaseDirectory, "sql", "create_recruiter_companion_db.sql"),
+            Path.Combine(Directory.GetCurrentDirectory(), "sql", "create_recruiter_companion_db.sql")
+        };
+
+        var found = candidates.FirstOrDefault(File.Exists);
+        if (found is not null)
+        {
+            OpenPathSafely(found);
+            return;
+        }
+
+        DataGridContextHelper.CopyToClipboard(RecruiterCompanionRepository.CompanionSchemaSql);
+        _shell.RequestMessage("Không tìm thấy file sql/create_recruiter_companion_db.sql cạnh phần mềm. Đã copy sẵn đoạn script tạo bảng dbo.HocVien_CanBoTuyenSinh vào Clipboard!");
     }
 
     private SqlConnectionSettings ReadCandidateConnection()

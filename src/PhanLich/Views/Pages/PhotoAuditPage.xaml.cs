@@ -205,7 +205,31 @@ public partial class PhotoAuditPage : UserControl
 
             _shell.SetBusy(true, "Đang đọc cột Cán bộ tuyển sinh từ file Excel…");
             await Vm.ImportRecruiterExcelAsync(dlg.FileName, sheets, chosenSheets);
-            _shell.SetFooter($"Đã ghép dữ liệu Cán bộ tuyển sinh từ {Path.GetFileName(dlg.FileName)}.");
+
+            if (_shell.ActiveCompanionSettings is not null && _shell.SelectedCourse is Course c)
+            {
+                var entries = Vm.BuildCompanionEntriesFromLastImportedRecruiterFile(c.MaKH);
+                if (entries.Count > 0)
+                {
+                    _shell.SetBusy(true, $"Đang lưu {entries.Count} dòng Cán bộ tuyển sinh vào CSDL phụ…");
+                    var saved = await _shell.SyncRecruitersToCompanionDbAsync(c.MaKH, entries);
+                    _shell.SetFooter($"✔ Đã nạp & lưu {saved} dòng CBTS vào CSDL phụ ({_shell.ActiveCompanionSettings.Database}) cho khóa {c.DisplayName}.");
+                    MessageBox.Show(
+                        Window.GetWindow(this)!,
+                        $"Đã đọc cột 'Cán bộ tuyển sinh' từ {Path.GetFileName(dlg.FileName)} và lưu {saved} dòng vào CSDL phụ ({_shell.ActiveCompanionSettings.Database}) cho khóa {c.DisplayName}.",
+                        "Import Cán bộ tuyển sinh thành công",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Information);
+                }
+                else
+                {
+                    _shell.SetFooter($"Đã đọc {Path.GetFileName(dlg.FileName)} nhưng không thấy dòng nào có dữ liệu ở cột 'Cán bộ tuyển sinh'.");
+                }
+            }
+            else
+            {
+                _shell.SetFooter($"Đã ghép CBTS từ {Path.GetFileName(dlg.FileName)} (đã lưu bộ nhớ cục bộ; hãy bật CSDL phụ trong Settings để lưu dùng chung SQL Server).");
+            }
         }
         catch (Exception ex)
         {

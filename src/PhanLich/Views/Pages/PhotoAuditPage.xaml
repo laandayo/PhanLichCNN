@@ -14,7 +14,7 @@
         <DockPanel>
           <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center">
             <Button x:Name="ReloadCourseBtn" Content="🔄 Dò lại từ DB" Padding="10,6" Click="ReloadCourse_Click"/>
-            <Button x:Name="ImportRecruiterBtn" Content="📂 Nạp Excel CBTS" Padding="10,6" ToolTip="Tùy chọn: Nạp file Excel/CSV có cột 'Cán bộ tuyển sinh' để ghép thêm nếu DB chưa có" Click="ImportRecruiter_Click"/>
+            <Button x:Name="ImportRecruiterBtn" Content="📥 Import CBTS (Excel → CSDL phụ)" Padding="10,6" ToolTip="Nạp lại file Excel/CSV Nhập học viên (hoặc file CBTS) để lấy cột 'Cán bộ tuyển sinh' cho khóa cũ và tự lưu vào CSDL phụ (nếu đã bật)" Click="ImportRecruiter_Click"/>
             <Button x:Name="ClearRecruiterBtn" Content="🧹 Xóa Excel" Padding="8,6" Visibility="Collapsed" Click="ClearRecruiter_Click"/>
             <Button x:Name="VerifyDiskBtn" Content="🔍 Kiểm tra file UNC" Padding="10,6" ToolTip="Kiểm tra file ảnh có thực sự tồn tại trên đường dẫn máy chủ (VD: \\192.168.1.100\CSDT\...)" Click="VerifyDisk_Click"/>
             <Button x:Name="ExportExcelBtn" Style="{StaticResource SuccessButtonStyle}" Content="📥 Xuất Excel" Padding="12,6" Click="ExportExcel_Click"/>

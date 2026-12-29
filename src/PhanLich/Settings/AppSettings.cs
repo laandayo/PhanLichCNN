@@ -12,6 +12,14 @@ public sealed class AppSettings
     public bool UseWindowsAuthentication { get; set; } = true;
     public string LastUserName { get; set; } = string.Empty;
     public string LastPasswordProtected { get; set; } = string.Empty;
+
+    public bool CompanionDbEnabled { get; set; } = false;
+    public string CompanionServer { get; set; } = string.Empty;
+    public string CompanionDatabase { get; set; } = "PhanLich_Support";
+    public bool CompanionUseWindowsAuthentication { get; set; } = true;
+    public string CompanionUserName { get; set; } = string.Empty;
+    public string CompanionPasswordProtected { get; set; } = string.Empty;
+
     public int DefaultStartHour { get; set; } = 8;
     public int DefaultStartMinute { get; set; } = 0;
     public int DefaultEndHour { get; set; } = 17;
@@ -32,6 +40,7 @@ public sealed class AppSettings
         DefaultEndMinute = Math.Clamp(DefaultEndMinute, 0, 59);
         BaseFontSize = Math.Clamp(BaseFontSize, 11.5, 16.0);
         if (string.IsNullOrWhiteSpace(DefaultLocation)) DefaultLocation = "Sân tập lái";
+        if (string.IsNullOrWhiteSpace(CompanionDatabase)) CompanionDatabase = "PhanLich_Support";
         return this;
     }
 }

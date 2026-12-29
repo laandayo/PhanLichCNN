@@ -84,6 +84,67 @@
     <Border Grid.Column="2" Style="{StaticResource CardBorderStyle}">
       <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel>
+          <!-- Companion SQL Server Database Card (Separate from Main GPLX DB) -->
+          <Border Style="{StaticResource SubtlePanelStyle}" Margin="2,0,2,10" Padding="10,8">
+            <StackPanel>
+              <TextBlock Text="CSDL PHỤ — LƯU CÁN BỘ TUYỂN SINH (SQL SERVER)" FontWeight="Bold" FontSize="13.5" Margin="2,0,2,6"/>
+              <TextBlock Text="Database tách biệt hoàn toàn với CSDL GPLX chính, dùng để lưu và đồng bộ cột Cán bộ tuyển sinh cho mục Dò ảnh."
+                         FontSize="11.5"
+                         Foreground="{DynamicResource TextSecondaryBrush}"
+                         TextWrapping="Wrap"
+                         Margin="2,0,2,6"/>
+
+              <CheckBox x:Name="CompanionEnabledCheck"
+                        Content="Kích hoạt kết nối &amp; lưu Cán bộ tuyển sinh vào CSDL phụ"
+                        Margin="4,2,4,6"
+                        Checked="CompanionEnabled_Changed"
+                        Unchecked="CompanionEnabled_Changed"/>
+
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="135"/>
+                  <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                  <RowDefinition Height="Auto"/>
+                  <RowDefinition Height="Auto"/>
+                  <RowDefinition Height="Auto"/>
+                  <RowDefinition Height="Auto"/>
+                  <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <TextBlock Grid.Row="0" Text="Server / Instance:" VerticalAlignment="Center" Margin="4"/>
+                <TextBox Grid.Row="0" Grid.Column="1" x:Name="CompanionServerBox" ToolTip="Ví dụ: localhost hoặc 192.168.1.10\SQLEXPRESS"/>
+
+                <TextBlock Grid.Row="1" Text="Database phụ:" VerticalAlignment="Center" Margin="4"/>
+                <ComboBox Grid.Row="1" Grid.Column="1" x:Name="CompanionDatabaseBox" IsEditable="True" ToolTip="Mặc định: PhanLich_Support"/>
+
+                <TextBlock Grid.Row="2" Text="Chế độ xác thực:" VerticalAlignment="Center" Margin="4"/>
+                <CheckBox Grid.Row="2" Grid.Column="1" x:Name="CompanionWindowsAuthCheck" Content="Sử dụng Windows Authentication" Margin="6" Checked="CompanionAuthMode_Changed" Unchecked="CompanionAuthMode_Changed"/>
+
+                <TextBlock Grid.Row="3" Text="SQL Username:" VerticalAlignment="Center" Margin="4"/>
+                <TextBox Grid.Row="3" Grid.Column="1" x:Name="CompanionUserBox"/>
+
+                <TextBlock Grid.Row="4" Text="SQL Password:" VerticalAlignment="Center" Margin="4"/>
+                <PasswordBox Grid.Row="4" Grid.Column="1" x:Name="CompanionPasswordBox"/>
+              </Grid>
+
+              <WrapPanel Margin="0,6,0,4">
+                <Button x:Name="CopyMainServerBtn" Content="📋 Giống Server chính" Padding="8,5" Click="CopyMainServer_Click"/>
+                <Button x:Name="TestCompanionBtn" Content="🔍 Kiểm tra &amp; Lấy DS DB" Padding="8,5" Click="TestCompanionConn_Click"/>
+                <Button x:Name="SaveCompanionBtn" Style="{StaticResource PrimaryButtonStyle}" Content="🔌 Kết nối &amp; Lưu CSDL phụ" Padding="10,5" Click="SaveCompanionConn_Click"/>
+                <Button x:Name="OpenCompanionScriptBtn" Content="📄 Mở script SQL" Padding="8,5" Click="OpenCompanionScript_Click"/>
+              </WrapPanel>
+
+              <TextBlock x:Name="CompanionStatusText"
+                         Text="Chưa cấu hình CSDL phụ."
+                         FontSize="12"
+                         Foreground="{DynamicResource TextSecondaryBrush}"
+                         Margin="4,2,2,0"
+                         TextWrapping="Wrap"/>
+            </StackPanel>
+          </Border>
+
           <TextBlock Text="3. GIAO DIỆN &amp; FILE CÀI ĐẶT RIÊNG (settings.json)" FontWeight="Bold" FontSize="14" Margin="2,0,2,10"/>
 
           <TextBlock Text="Chủ đề màu sắc (Theme)" FontWeight="SemiBold" Margin="4,4,4,2"/>

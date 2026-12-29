@@ -20,6 +20,7 @@ public sealed class PhotoAuditViewModel : INotifyPropertyChanged
     private IReadOnlyList<CourseStudentRecord> _courseStudents = [];
     private IReadOnlyList<TuitionReconciliationPreviewRow> _tuitionRows = [];
     private IReadOnlyList<ExcelStudentAdmissionRawRow> _admissionExcelRows = [];
+    private IReadOnlyList<RecruiterCompanionEntry> _companionDbRows = [];
     private IReadOnlyList<TuitionPaidExcelRow> _recruiterExcelRows = [];
     private IReadOnlyList<ExcelSheetInspection> _recruiterSheets = [];
     private IReadOnlyList<string> _selectedRecruiterSheets = [];
@@ -122,6 +123,7 @@ public sealed class PhotoAuditViewModel : INotifyPropertyChanged
         _courseStudents = [];
         _tuitionRows = [];
         _admissionExcelRows = [];
+        _companionDbRows = [];
         _recruiterExcelRows = [];
         _recruiterSheets = [];
         _selectedRecruiterSheets = [];
@@ -173,6 +175,34 @@ public sealed class PhotoAuditViewModel : INotifyPropertyChanged
         if (CurrentCourse is not null && _courseStudents.Count > 0)
             RebuildAudit();
     }
+
+    public void UpdateCompanionDbRecruiters(IReadOnlyList<RecruiterCompanionEntry>? entries)
+    {
+        _companionDbRows = entries ?? [];
+        if (_companionDbRows.Count > 0)
+        {
+            _recruiterCache.UpsertEntries(_companionDbRows.Select(e => (
+                (string?)e.SoCCCD,
+                (string?)e.HoVaTen,
+                e.NamSinh,
+                (string?)e.CanBoTuyenSinh)));
+        }
+
+        if (CurrentCourse is not null && _courseStudents.Count > 0)
+            RebuildAudit();
+    }
+
+    public IReadOnlyList<RecruiterCompanionEntry> BuildCompanionEntriesFromLastImportedRecruiterFile(string maKH) =>
+        _recruiterExcelRows
+            .Where(r => !string.IsNullOrWhiteSpace(r.CanBoTuyenSinh))
+            .Select(r => new RecruiterCompanionEntry(
+                MaKH: maKH,
+                SoCCCD: r.SoCCCD,
+                HoVaTen: r.HoVaTen,
+                NamSinh: r.NamSinh,
+                CanBoTuyenSinh: r.CanBoTuyenSinh.Trim(),
+                NguonNhap: string.IsNullOrWhiteSpace(_recruiterFilePath) ? "Excel" : Path.GetFileName(_recruiterFilePath)))
+            .ToList();
 
     public async Task ImportRecruiterExcelAsync(
         string path,
@@ -287,6 +317,23 @@ public sealed class PhotoAuditViewModel : INotifyPropertyChanged
                 recruiterByNameYear.TryAdd($"{normName}|{yr}", cbts);
         }
 
+        // Index companion SQL Server DB recruiter rows
+        var companionByCccd = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var companionByNameYear = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var ce in _companionDbRows)
+        {
+            var cbts = ce.CanBoTuyenSinh?.Trim() ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(cbts)) continue;
+
+            var normId = StudentIdentityNormalizer.NormalizeIdCard(ce.SoCCCD);
+            if (!string.IsNullOrWhiteSpace(normId))
+                companionByCccd.TryAdd(normId, cbts);
+
+            var normName = StudentIdentityNormalizer.NormalizeUnsignedName(ce.HoVaTen);
+            if (!string.IsNullOrWhiteSpace(normName) && ce.NamSinh is int cyr)
+                companionByNameYear.TryAdd($"{normName}|{cyr}", cbts);
+        }
+
         // Index optional admission Excel rows loaded in this session
         var admissionByCccd = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var admissionByNameYear = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -318,6 +365,15 @@ public sealed class PhotoAuditViewModel : INotifyPropertyChanged
                 recruiterByNameYear.TryGetValue($"{normName}|{yr}", out var r3))
             {
                 return r3;
+            }
+
+            if (!string.IsNullOrWhiteSpace(normId) && companionByCccd.TryGetValue(normId, out var rComp1))
+                return rComp1;
+
+            if (!string.IsNullOrWhiteSpace(normName) && st.BirthYear is int yrComp &&
+                companionByNameYear.TryGetValue($"{normName}|{yrComp}", out var rComp2))
+            {
+                return rComp2;
             }
 
             if (tuitionCbtsByMaDk.TryGetValue(st.MaDK, out var rTuition))

@@ -19,6 +19,14 @@ public sealed record PhotoAuditSummary(
     int MismatchCount,
     int DiskMissingCount);
 
+public sealed record RecruiterCompanionEntry(
+    string MaKH,
+    string SoCCCD,
+    string HoVaTen,
+    int? NamSinh,
+    string CanBoTuyenSinh,
+    string NguonNhap = "Excel");
+
 public static class PhotoAuditHelper
 {
     public static string ExtractFileName(string? path)

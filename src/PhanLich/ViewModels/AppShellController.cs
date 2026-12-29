@@ -33,6 +33,7 @@ public sealed class AppShellController
     public GplxScheduleRepository ScheduleRepository { get; } = new();
     public GplxStudentResultRepository StudentResultRepository { get; } = new();
     public GplxStudentAdmissionRepository StudentAdmissionRepository { get; } = new();
+    public RecruiterCompanionRepository CompanionRepository { get; } = new();
     public GitHubUpdateService UpdateService { get; } = new();
     public ScheduleWorkspaceViewModel Workspace { get; }
     public TeacherWorkWorkspaceViewModel TeacherWorkWorkspace { get; }
@@ -42,6 +43,8 @@ public sealed class AppShellController
     public PhotoAuditViewModel PhotoAuditWorkspace { get; }
 
     public SqlConnectionSettings? LastSuccessfulSettings { get; private set; }
+    public SqlConnectionSettings? ActiveCompanionSettings { get; private set; }
+    public string CompanionConnectionBanner { get; private set; } = "Chưa cấu hình CSDL phụ lưu Cán bộ tuyển sinh.";
     public DatabaseCapabilities? Capabilities { get; private set; }
     public IReadOnlyList<Course> AllCourses { get; private set; } = [];
     public IReadOnlyList<TrainingSubject> Subjects { get; private set; } = [];
@@ -132,6 +135,139 @@ public sealed class AppShellController
         QuickStartText = ScheduleDateParser.Format(defStart);
         QuickEndText = ScheduleDateParser.Format(defEnd);
         QuickLocationText = Settings.DefaultLocation;
+
+        InitializeCompanionSettingsFromConfig();
+    }
+
+    private void InitializeCompanionSettingsFromConfig()
+    {
+        if (Settings.CompanionDbEnabled &&
+            !string.IsNullOrWhiteSpace(Settings.CompanionServer) &&
+            !string.IsNullOrWhiteSpace(Settings.CompanionDatabase))
+        {
+            ActiveCompanionSettings = new SqlConnectionSettings(
+                Settings.CompanionServer.Trim(),
+                Settings.CompanionDatabase.Trim(),
+                Settings.CompanionUseWindowsAuthentication,
+                Settings.CompanionUseWindowsAuthentication ? string.Empty : Settings.CompanionUserName,
+                Settings.CompanionUseWindowsAuthentication ? string.Empty : LocalSecretProtector.Unprotect(Settings.CompanionPasswordProtected));
+            CompanionConnectionBanner = $"Đã cấu hình CSDL phụ · Server: {ActiveCompanionSettings.Server} · DB: {ActiveCompanionSettings.Database}";
+        }
+        else
+        {
+            ActiveCompanionSettings = null;
+            CompanionConnectionBanner = "Chưa bật / chưa cấu hình CSDL phụ lưu Cán bộ tuyển sinh.";
+        }
+    }
+
+    public async Task<IReadOnlyList<string>> TestCompanionConnectionAsync(SqlConnectionSettings candidate)
+    {
+        try
+        {
+            SetBusy(true, "Đang kiểm tra kết nối CSDL phụ (SQL Server)…");
+            var dbs = await CompanionRepository.TestConnectionAndListDatabasesAsync(candidate);
+            CompanionConnectionBanner = $"Kết nối OK tới Server CSDL phụ '{candidate.Server}' ({dbs.Count} database khả dụng).";
+            FooterMessage = CompanionConnectionBanner;
+            return dbs;
+        }
+        catch (Exception ex)
+        {
+            CompanionConnectionBanner = $"Lỗi kết nối CSDL phụ: {ex.Message}";
+            ReportError("Không thể kết nối CSDL phụ lưu CBTS", ex);
+            return [];
+        }
+        finally { SetBusy(false); }
+    }
+
+    public async Task<bool> ConnectAndSaveCompanionDatabaseAsync(SqlConnectionSettings candidate, bool enabled)
+    {
+        try
+        {
+            SetBusy(true, enabled ? "Đang kết nối & kiểm tra bảng trên CSDL phụ…" : "Đang lưu cấu hình tắt CSDL phụ…");
+
+            Settings.CompanionDbEnabled = enabled;
+            Settings.CompanionServer = candidate.Server?.Trim() ?? string.Empty;
+            Settings.CompanionDatabase = string.IsNullOrWhiteSpace(candidate.Database)
+                ? RecruiterCompanionRepository.DefaultDatabaseName
+                : candidate.Database.Trim();
+            Settings.CompanionUseWindowsAuthentication = candidate.UseWindowsAuthentication;
+            Settings.CompanionUserName = candidate.UseWindowsAuthentication ? string.Empty : (candidate.UserName?.Trim() ?? string.Empty);
+            Settings.CompanionPasswordProtected = (!candidate.UseWindowsAuthentication && Settings.RememberConnectionInfo)
+                ? LocalSecretProtector.Protect(candidate.Password)
+                : string.Empty;
+
+            if (enabled)
+            {
+                if (string.IsNullOrWhiteSpace(Settings.CompanionServer) || string.IsNullOrWhiteSpace(Settings.CompanionDatabase))
+                {
+                    MessageRequested?.Invoke("Hãy nhập đầy đủ Server / Instance và tên Database phụ (VD: PhanLich_Support).");
+                    return false;
+                }
+
+                var normalized = new SqlConnectionSettings(
+                    Settings.CompanionServer,
+                    Settings.CompanionDatabase,
+                    Settings.CompanionUseWindowsAuthentication,
+                    Settings.CompanionUserName,
+                    candidate.Password);
+
+                await CompanionRepository.EnsureSchemaAsync(normalized);
+                ActiveCompanionSettings = normalized;
+                CompanionConnectionBanner = $"Đã kết nối & sẵn sàng bảng CBTS · DB: {normalized.Database} ({normalized.Server})";
+
+                if (SelectedCourse is Course c)
+                    await RefreshPhotoAuditCompanionRecruitersAsync(c);
+            }
+            else
+            {
+                ActiveCompanionSettings = null;
+                CompanionConnectionBanner = "Đã tắt CSDL phụ lưu Cán bộ tuyển sinh (vẫn dùng bộ nhớ cục bộ nếu có).";
+            }
+
+            SettingsService.TrySave(Settings);
+            FooterMessage = CompanionConnectionBanner;
+            RaiseStateChanged();
+            return true;
+        }
+        catch (Exception ex)
+        {
+            CompanionConnectionBanner = $"Không kết nối được CSDL phụ: {ex.Message}";
+            ReportError("Không thể kết nối hoặc khởi tạo bảng trên CSDL phụ", ex);
+            return false;
+        }
+        finally { SetBusy(false); }
+    }
+
+    public async Task RefreshPhotoAuditCompanionRecruitersAsync(Course course)
+    {
+        if (ActiveCompanionSettings is null)
+        {
+            PhotoAuditWorkspace.UpdateCompanionDbRecruiters([]);
+            return;
+        }
+
+        try
+        {
+            var entries = await CompanionRepository.LoadRecruitersForCourseAsync(ActiveCompanionSettings, course.MaKH);
+            PhotoAuditWorkspace.UpdateCompanionDbRecruiters(entries);
+            CompanionConnectionBanner = $"CSDL phụ OK · DB: {ActiveCompanionSettings.Database} ({entries.Count} CBTS ở khóa {course.MaKH})";
+        }
+        catch (Exception ex)
+        {
+            CompanionConnectionBanner = $"⚠ Chưa đọc được CSDL phụ ({ActiveCompanionSettings.Database}): {ex.Message}";
+            Log($"companion db load error: {ex.Message}");
+        }
+    }
+
+    public async Task<int> SyncRecruitersToCompanionDbAsync(string maKH, IEnumerable<RecruiterCompanionEntry> entries)
+    {
+        if (ActiveCompanionSettings is null)
+            return 0;
+
+        var saved = await CompanionRepository.UpsertRecruitersAsync(ActiveCompanionSettings, maKH, entries);
+        if (SelectedCourse is Course c && string.Equals(c.MaKH, maKH, StringComparison.OrdinalIgnoreCase))
+            await RefreshPhotoAuditCompanionRecruitersAsync(c);
+        return saved;
     }
 
     public void RequestNavigate(AppPageId page) => NavigationRequested?.Invoke(page);
@@ -399,6 +535,7 @@ public sealed class AppShellController
             TuitionWorkspace.SetCourseStudents(course, StudentExamWorkspace.LoadedCourseStudents);
             StudentAdmissionWorkspace.UpdateExistingCourseStudentsSnapshot(StudentExamWorkspace.LoadedCourseStudents);
             PhotoAuditWorkspace.SetCourseStudents(course, StudentExamWorkspace.LoadedCourseStudents, TuitionWorkspace.PreviewRows);
+            await RefreshPhotoAuditCompanionRecruitersAsync(course);
         }
 
         RefreshExplorerPresentation();
@@ -468,6 +605,7 @@ public sealed class AppShellController
         await StudentExamWorkspace.LoadCourseStudentsAsync(settings, course);
         TuitionWorkspace.SetCourseStudents(course, StudentExamWorkspace.LoadedCourseStudents);
         PhotoAuditWorkspace.SetCourseStudents(course, StudentExamWorkspace.LoadedCourseStudents, TuitionWorkspace.PreviewRows);
+        await RefreshPhotoAuditCompanionRecruitersAsync(course);
         if (Capabilities?.HasDmDvhc == true)
             await StudentAdmissionWorkspace.LoadCourseContextAsync(settings, course, StudentExamWorkspace.LoadedCourseStudents);
         RaiseStateChanged();

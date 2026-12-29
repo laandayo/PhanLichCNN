@@ -740,12 +740,40 @@ public partial class StudentAdmissionPage : UserControl
             });
 
             var inserted = await Vm.WriteSelectedToDatabaseAsync(settings, progress);
+
+            var companionNote = string.Empty;
+            if (_shell.ActiveCompanionSettings is not null)
+            {
+                var recruiterEntries = selected
+                    .Where(r => !string.IsNullOrWhiteSpace(r.CanBoTuyenSinh))
+                    .Select(r => new RecruiterCompanionEntry(
+                        course.MaKH,
+                        r.SoCCCD,
+                        r.HoVaTen,
+                        r.NgaySinh?.Year,
+                        r.CanBoTuyenSinh,
+                        "NhapHoSo"))
+                    .ToList();
+                if (recruiterEntries.Count > 0)
+                {
+                    try
+                    {
+                        var savedCbts = await _shell.SyncRecruitersToCompanionDbAsync(course.MaKH, recruiterEntries);
+                        companionNote = $"\n• Đã đồng bộ {savedCbts} dòng Cán bộ tuyển sinh sang CSDL phụ ({_shell.ActiveCompanionSettings.Database}).";
+                    }
+                    catch (Exception ex)
+                    {
+                        companionNote = $"\n• Lưu ý: Không đồng bộ được CBTS sang CSDL phụ ({ex.Message}). Hồ sơ chính vẫn đã lưu thành công.";
+                    }
+                }
+            }
+
             await _shell.RefreshSelectedCourseStudentsEverywhereAsync();
 
             _shell.SetFooter($"✔ Đã thu nhận thành công {inserted} hồ sơ học viên vào khóa {course.DisplayName}!");
             MessageBox.Show(
                 Window.GetWindow(this)!,
-                $"Đã thu nhận thành công {inserted} hồ sơ học viên vào khóa {course.DisplayName}!\n\nBạn có thể chuyển sang tab '👥 Đã có trong Khóa' để kiểm tra ngay danh sách học viên vừa thêm.",
+                $"Đã thu nhận thành công {inserted} hồ sơ học viên vào khóa {course.DisplayName}!{companionNote}\n\nBạn có thể chuyển sang tab '👥 Đã có trong Khóa' để kiểm tra ngay danh sách học viên vừa thêm.",
                 "Thu nhận Hồ sơ thành công",
                 MessageBoxButton.OK,
                 MessageBoxImage.Information);
