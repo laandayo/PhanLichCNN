@@ -4,6 +4,7 @@ using System.Windows.Input;
 using PhanLich.Models;
 using PhanLich.Validation;
 using PhanLich.ViewModels;
+using PhanLich.Views.Dialogs;
 
 namespace PhanLich.Views.Pages;
 
@@ -66,6 +67,15 @@ public partial class CourseResourcesPage : UserControl
     private void GoAssign_Click(object sender, RoutedEventArgs e) => _shell.RequestNavigate(AppPageId.CourseAssignment);
     private void GoBatch_Click(object sender, RoutedEventArgs e) => _shell.RequestNavigate(AppPageId.BatchSchedule);
     private void GoTeacherWork_Click(object sender, RoutedEventArgs e) => _shell.RequestNavigate(AppPageId.TeacherWorkBatch);
+
+    private void ExportWordTkb_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new TheoryTimetableExportWindow(_shell)
+        {
+            Owner = Window.GetWindow(this)
+        };
+        dlg.ShowDialog();
+    }
 
     private void Grid_PreviewMouseRightButtonDown(object sender, MouseButtonEventArgs e) =>
         DataGridContextHelper.SelectRowUnderMouse(sender, e);

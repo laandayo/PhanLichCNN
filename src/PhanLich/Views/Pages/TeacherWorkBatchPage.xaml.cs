@@ -8,6 +8,7 @@ using Microsoft.Win32;
 using PhanLich.Database;
 using PhanLich.Models;
 using PhanLich.ViewModels;
+using PhanLich.Views.Dialogs;
 
 namespace PhanLich.Views.Pages;
 
@@ -73,6 +74,15 @@ public partial class TeacherWorkBatchPage : UserControl
         WriteBtn.IsEnabled = idle && _shell.TeacherWorkWorkspace.CanWrite && _shell.CanWriteTeacherWorkSchedules;
         DeleteSelectedBtn.IsEnabled = idle && hasRows;
         ClearAllBtn.IsEnabled = idle && hasRows;
+    }
+
+    private void ExportWordTkb_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new TheoryTimetableExportWindow(_shell)
+        {
+            Owner = Window.GetWindow(this)
+        };
+        dlg.ShowDialog();
     }
 
     private void RebuildSubjectCheckboxesIfNeeded()

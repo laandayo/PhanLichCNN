@@ -39,5 +39,6 @@
   <ItemGroup>
     <Resource Include="..\..\natie.gif" Link="Assets\natie.gif" />
     <Resource Include="..\..\assets\icon.ico" Link="Assets\icon.ico" />
+    <EmbeddedResource Include="..\..\assets\tkb_template.docx" LogicalName="PhanLich.Assets.tkb_template.docx" />
   </ItemGroup>
 </Project>
