@@ -27,6 +27,7 @@ public partial class MainWindow : Window
     private readonly StudentExamResultsPage _examResultsPage;
     private readonly TuitionReconciliationPage _tuitionPage;
     private readonly PhotoAuditPage _photoAuditPage;
+    private readonly LegacyCourseCopyPage _legacyCopyPage;
     private readonly CourseResourcesPage _coursePage;
     private readonly OverviewPage _overviewPage;
     private readonly TeacherSchedulePage _teachersPage;
@@ -45,6 +46,7 @@ public partial class MainWindow : Window
         _examResultsPage = new StudentExamResultsPage(_shell);
         _tuitionPage = new TuitionReconciliationPage(_shell);
         _photoAuditPage = new PhotoAuditPage(_shell);
+        _legacyCopyPage = new LegacyCourseCopyPage(_shell);
         _coursePage = new CourseResourcesPage(_shell);
         _overviewPage = new OverviewPage(_shell);
         _teachersPage = new TeacherSchedulePage(_shell);
@@ -167,6 +169,7 @@ public partial class MainWindow : Window
         NavExamResultsText.Visibility = vis;
         NavTuitionText.Visibility = vis;
         NavPhotoAuditText.Visibility = vis;
+        NavLegacyCopyText.Visibility = vis;
         NavCourseText.Visibility = vis;
         NavOverviewText.Visibility = vis;
         NavTeachersText.Visibility = vis;
@@ -177,7 +180,7 @@ public partial class MainWindow : Window
         foreach (var radio in new[]
         {
             NavAssign, NavBatch, NavTeacherWork, NavCourse,
-            NavAdmission, NavExamResults, NavTuition, NavPhotoAudit,
+            NavAdmission, NavExamResults, NavTuition, NavPhotoAudit, NavLegacyCopy,
             NavOverview, NavTeachers, NavVehicles, NavSettings
         })
         {
@@ -235,6 +238,12 @@ public partial class MainWindow : Window
                 PageHost.Content = _photoAuditPage;
                 PageTitleText.Text = "Dò ảnh";
                 PageSubtitleText.Text = "Đối chiếu đường dẫn ảnh theo Mã học viên (MaDK), phát hiện hồ sơ thiếu ảnh và hiển thị Cán bộ tuyển sinh";
+                break;
+            case AppPageId.LegacyCourseCopy:
+                NavLegacyCopy.IsChecked = true;
+                PageHost.Content = _legacyCopyPage;
+                PageTitleText.Text = "Copy Khóa Mới → Cũ";
+                PageSubtitleText.Text = "Copy khóa học, đổi mã hạng, đổi mã CSĐT, nhất quán MaDK & ảnh .jp2 (tự bỏ qua phân lịch xe/giáo viên)";
                 break;
             case AppPageId.CourseResources:
                 NavCourse.IsChecked = true;
@@ -416,6 +425,7 @@ public partial class MainWindow : Window
     private void NavExamResults_Checked(object sender, RoutedEventArgs e) { if (IsLoaded && PageHost.Content != _examResultsPage) NavigateToPage(AppPageId.StudentExamResults); }
     private void NavTuition_Checked(object sender, RoutedEventArgs e) { if (IsLoaded && PageHost.Content != _tuitionPage) NavigateToPage(AppPageId.TuitionReconciliation); }
     private void NavPhotoAudit_Checked(object sender, RoutedEventArgs e) { if (IsLoaded && PageHost.Content != _photoAuditPage) NavigateToPage(AppPageId.PhotoAudit); }
+    private void NavLegacyCopy_Checked(object sender, RoutedEventArgs e) { if (IsLoaded && PageHost.Content != _legacyCopyPage) NavigateToPage(AppPageId.LegacyCourseCopy); }
     private void NavCourse_Checked(object sender, RoutedEventArgs e) { if (IsLoaded && PageHost.Content != _coursePage) NavigateToPage(AppPageId.CourseResources); }
     private void NavOverview_Checked(object sender, RoutedEventArgs e) { if (IsLoaded && PageHost.Content != _overviewPage) NavigateToPage(AppPageId.Overview); }
     private void NavTeachers_Checked(object sender, RoutedEventArgs e) { if (IsLoaded && PageHost.Content != _teachersPage) NavigateToPage(AppPageId.Teachers); }

@@ -92,6 +92,23 @@ public sealed class RecruiterCompanionRepository
         await using var conn = SqlConnectionFactory.Create(settings, includeDatabase: true);
         await conn.OpenAsync(ct);
 
+        const string guardSql = """
+            SELECT CASE
+                WHEN OBJECT_ID(N'dbo.NguoiLX', N'U') IS NOT NULL
+                  OR OBJECT_ID(N'dbo.NguoiLX_HoSo', N'U') IS NOT NULL
+                THEN 1 ELSE 0
+            END;
+            """;
+        await using (var guardCmd = new SqlCommand(guardSql, conn) { CommandTimeout = 15 })
+        {
+            var isStateGplxDb = Convert.ToInt32(await guardCmd.ExecuteScalarAsync(ct)) == 1;
+            if (isStateGplxDb)
+            {
+                throw new InvalidOperationException(
+                    $"Tuyệt đối không được chọn database GPLX gốc ('{settings.Database}') làm CSDL phụ! Hãy trỏ CSDL phụ sang database riêng biệt (VD: PhanLich_Support) để giữ nguyên 100% khung xương database nhà nước.");
+            }
+        }
+
         await using var cmd = new SqlCommand(CompanionSchemaSql, conn) { CommandTimeout = 20 };
         await cmd.ExecuteNonQueryAsync(ct);
     }

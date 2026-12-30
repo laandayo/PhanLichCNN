@@ -145,6 +145,15 @@
               </StackPanel>
             </RadioButton>
 
+            <RadioButton x:Name="NavLegacyCopy" GroupName="MainNav" Style="{StaticResource NavRadioStyle}" Checked="NavLegacyCopy_Checked" ToolTip="Copy Khóa học từ DB mới sang DB cũ (bỏ qua phân lịch xe/GV, đổi mã CSĐT, MaKH, MaDK &amp; ảnh .jp2)">
+              <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Border Width="22" Height="22" VerticalAlignment="Center">
+                  <Path Style="{StaticResource NavVectorIconStyle}" Data="{StaticResource IconLegacyCopyGeometry}"/>
+                </Border>
+                <TextBlock x:Name="NavLegacyCopyText" Text="Copy Khóa Mới → Cũ" Margin="9,0,0,0" VerticalAlignment="Center"/>
+              </StackPanel>
+            </RadioButton>
+
             <TextBlock x:Name="NavGroupLookupLabel" Text="TRA CỨU LỊCH" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}" Margin="12,12,0,4"/>
 
             <RadioButton x:Name="NavOverview" GroupName="MainNav" Style="{StaticResource NavRadioStyle}" Checked="NavOverview_Checked" ToolTip="Lịch Tổng quát xuyên khóa học">

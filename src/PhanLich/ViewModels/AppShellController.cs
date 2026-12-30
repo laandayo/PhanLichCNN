@@ -18,6 +18,7 @@ public enum AppPageId
     StudentExamResults,
     TuitionReconciliation,
     PhotoAudit,
+    LegacyCourseCopy,
     Overview,
     Teachers,
     Vehicles,
@@ -34,6 +35,7 @@ public sealed class AppShellController
     public GplxStudentResultRepository StudentResultRepository { get; } = new();
     public GplxStudentAdmissionRepository StudentAdmissionRepository { get; } = new();
     public RecruiterCompanionRepository CompanionRepository { get; } = new();
+    public LegacyCourseMigrationRepository LegacyMigrationRepository { get; } = new();
     public GitHubUpdateService UpdateService { get; } = new();
     public ScheduleWorkspaceViewModel Workspace { get; }
     public TeacherWorkWorkspaceViewModel TeacherWorkWorkspace { get; }
@@ -41,6 +43,7 @@ public sealed class AppShellController
     public StudentExamWorkspaceViewModel StudentExamWorkspace { get; }
     public TuitionReconciliationViewModel TuitionWorkspace { get; }
     public PhotoAuditViewModel PhotoAuditWorkspace { get; }
+    public LegacyCourseCopyViewModel LegacyCourseCopyWorkspace { get; }
 
     public SqlConnectionSettings? LastSuccessfulSettings { get; private set; }
     public SqlConnectionSettings? ActiveCompanionSettings { get; private set; }
@@ -83,7 +86,7 @@ public sealed class AppShellController
     public bool CanWriteTeacherWorkSchedules => Capabilities?.CanWriteTeacherWorkSchedules == true;
     public bool CanWriteStudentExamResults => Capabilities?.CanWriteStudentExamResults == true;
     public bool CanWriteStudentAdmissions => Capabilities?.CanWriteStudentAdmissions == true;
-    public bool IsIdle => !IsBusy && !Workspace.IsBusy && !TeacherWorkWorkspace.IsBusy && !StudentAdmissionWorkspace.IsBusy && !StudentExamWorkspace.IsBusy && !TuitionWorkspace.IsBusy && !PhotoAuditWorkspace.IsBusy;
+    public bool IsIdle => !IsBusy && !Workspace.IsBusy && !TeacherWorkWorkspace.IsBusy && !StudentAdmissionWorkspace.IsBusy && !StudentExamWorkspace.IsBusy && !TuitionWorkspace.IsBusy && !PhotoAuditWorkspace.IsBusy && !LegacyCourseCopyWorkspace.IsBusy;
 
     public event Action? StateChanged;
     public event Action<AppPageId>? NavigationRequested;
@@ -122,6 +125,9 @@ public sealed class AppShellController
 
         PhotoAuditWorkspace = new PhotoAuditViewModel();
         PhotoAuditWorkspace.PropertyChanged += (_, _) => RaiseStateChanged();
+
+        LegacyCourseCopyWorkspace = new LegacyCourseCopyViewModel(LegacyMigrationRepository);
+        LegacyCourseCopyWorkspace.PropertyChanged += (_, _) => RaiseStateChanged();
 
         TuitionWorkspace = new TuitionReconciliationViewModel(StudentResultRepository);
         TuitionWorkspace.PropertyChanged += (_, e) =>
@@ -632,6 +638,7 @@ public sealed class AppShellController
         StudentExamWorkspace.ResetSession();
         TuitionWorkspace.ResetSession();
         PhotoAuditWorkspace.ResetSession();
+        LegacyCourseCopyWorkspace.ResetSession();
         RaiseStateChanged();
     }
 

@@ -20,6 +20,14 @@ public sealed class AppSettings
     public string CompanionUserName { get; set; } = string.Empty;
     public string CompanionPasswordProtected { get; set; } = string.Empty;
 
+    public string LegacyCopySourceDatabase { get; set; } = string.Empty;
+    public string LegacyCopyTargetDatabase { get; set; } = "gplx_csdt";
+    public string LegacyCopySiblingDatabase { get; set; } = string.Empty;
+    public string LegacyCopyTargetCsdt { get; set; } = "44001";
+    public bool LegacyCopyBackupEnabled { get; set; } = true;
+    public string LegacyCopyBackupFolder { get; set; } = @"D:\GPLX_2026_back_2025CopyDoima";
+    public string LegacyCopyTargetImageRoot { get; set; } = string.Empty;
+
     public int DefaultStartHour { get; set; } = 8;
     public int DefaultStartMinute { get; set; } = 0;
     public int DefaultEndHour { get; set; } = 17;
@@ -41,6 +49,9 @@ public sealed class AppSettings
         BaseFontSize = Math.Clamp(BaseFontSize, 11.5, 16.0);
         if (string.IsNullOrWhiteSpace(DefaultLocation)) DefaultLocation = "Sân tập lái";
         if (string.IsNullOrWhiteSpace(CompanionDatabase)) CompanionDatabase = "PhanLich_Support";
+        if (string.IsNullOrWhiteSpace(LegacyCopyTargetDatabase)) LegacyCopyTargetDatabase = "gplx_csdt";
+        if (string.IsNullOrWhiteSpace(LegacyCopyTargetCsdt)) LegacyCopyTargetCsdt = "44001";
+        if (string.IsNullOrWhiteSpace(LegacyCopyBackupFolder)) LegacyCopyBackupFolder = @"D:\GPLX_2026_back_2025CopyDoima";
         return this;
     }
 }

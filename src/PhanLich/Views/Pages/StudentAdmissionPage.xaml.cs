@@ -537,6 +537,24 @@ public partial class StudentAdmissionPage : UserControl
     private static int ParseSoHoSoOrMax(string? soHoSo) =>
         int.TryParse(soHoSo, NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) && n > 0 ? n : int.MaxValue;
 
+    private static async Task<string?> ReadSqlServerDateTokenAsync(SqlConnectionSettings settings)
+    {
+        try
+        {
+            await using var conn = SqlConnectionFactory.Create(settings);
+            await conn.OpenAsync();
+            await using var cmd = new Microsoft.Data.SqlClient.SqlCommand(
+                "SELECT CONVERT(varchar(8), GETDATE(), 112);",
+                conn) { CommandTimeout = 10 };
+            var val = await cmd.ExecuteScalarAsync();
+            return val is null or DBNull ? null : Convert.ToString(val, CultureInfo.InvariantCulture)?.Trim();
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
     private void ReseqSoHoSo_Click(object sender, RoutedEventArgs e)
     {
         PreviewGrid.CommitEdit(DataGridEditingUnit.Row, true);
@@ -707,12 +725,82 @@ public partial class StudentAdmissionPage : UserControl
             ? $"\n• Sĩ số sau khi nhập: {Vm.CourseMetadata.ExistingStudentCount + selected.Count}/{max} học viên"
             : $"\n• Sĩ số sau khi nhập: {(Vm.CourseMetadata?.ExistingStudentCount ?? 0) + selected.Count} học viên";
 
+        var crossDbWarningBlock = string.Empty;
+        var minDailyMaDkSequence = 0;
+        try
+        {
+            var todayToken = await ReadSqlServerDateTokenAsync(settings)
+                ?? DateTime.Today.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
+            var candidateDbs = new List<string>();
+            if (!string.IsNullOrWhiteSpace(_shell.Settings.LegacyCopySiblingDatabase))
+                candidateDbs.Add(_shell.Settings.LegacyCopySiblingDatabase);
+            if (!string.IsNullOrWhiteSpace(_shell.Settings.LegacyCopyTargetDatabase))
+                candidateDbs.Add(_shell.Settings.LegacyCopyTargetDatabase);
+
+            var allServerDbs = await _shell.LegacyMigrationRepository.ListServerDatabasesAsync(settings);
+            foreach (var db in allServerDbs)
+            {
+                if (db.Contains("OTO", StringComparison.OrdinalIgnoreCase) ||
+                    db.Contains("MOTO", StringComparison.OrdinalIgnoreCase) ||
+                    db.Contains("gplx_csdt", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (!candidateDbs.Contains(db, StringComparer.OrdinalIgnoreCase))
+                        candidateDbs.Add(db);
+                }
+            }
+
+            var siblingHits = await _shell.LegacyMigrationRepository.CheckSameDayMaDkActivityAsync(
+                settings,
+                candidateDbs,
+                settings.Database,
+                [todayToken]);
+
+            if (siblingHits.Count > 0)
+            {
+                var detailLines = string.Join("\n  ", siblingHits.Select(w => "• " + w.SummaryLine));
+                var maxSiblingSeq = siblingHits.Max(h => h.MaxDailySequence);
+                var nextSafeSeq = maxSiblingSeq + 1;
+
+                var choice = MessageBox.Show(
+                    Window.GetWindow(this)!,
+                    $"PHÁT HIỆN DB SONG SONG ĐÃ NHẬP HỒ SƠ HÔM NAY ({todayToken})!\n\n" +
+                    $"  {detailLines}\n\n" +
+                    $"Vì KHÔNG thay đổi khung xương 3 database nhà nước, phần mềm hỗ trợ tự động nối số thứ tự MaDK ngay từ tầng ứng dụng (bắt đầu từ số {nextSafeSeq:D6}) để khi Copy về gplx_csdt không bao giờ bị trùng (44012-{todayToken}-{nextSafeSeq:D6} → 44001-{todayToken}-{nextSafeSeq:D6}).\n\n" +
+                    $"• Bấm [Yes]: TỰ ĐỘNG nối số MaDK từ {nextSafeSeq:D6} trở đi (Khuyến nghị — an toàn tuyệt đối).\n" +
+                    $"• Bấm [No]: Vẫn nhập bằng dải số mặc định của DB hiện tại (có rủi ro trùng khi Copy sang DB cũ).\n" +
+                    $"• Bấm [Cancel]: Dừng lại để nhập sang ngày khác.",
+                    "Cảnh báo trùng ngày MaDK giữa Ô tô & Xe máy",
+                    MessageBoxButton.YesNoCancel,
+                    MessageBoxImage.Warning);
+
+                if (choice == MessageBoxResult.Cancel)
+                    return;
+
+                if (choice == MessageBoxResult.Yes && nextSafeSeq > 1)
+                {
+                    minDailyMaDkSequence = nextSafeSeq;
+                    crossDbWarningBlock =
+                        $"\n• 🛡 Nối số MaDK tự động (không sửa schema DB): phát hiện DB khác đã đến số {maxSiblingSeq:D6} ngày {todayToken} → tự nối từ {nextSafeSeq:D6} trở đi!";
+                }
+                else
+                {
+                    crossDbWarningBlock =
+                        $"\n• ⛔ CẢNH BÁO TRÙNG NGÀY MaDK VỚI DB SONG SONG:\n  {detailLines}\n  → Đã chọn giữ nguyên dải số mặc định; lưu ý kiểm tra kỹ khi Copy sang DB cũ (44001)!";
+                }
+            }
+        }
+        catch
+        {
+            // Non-blocking best-effort cross-DB warning check
+        }
+
         var confirmMsg =
             $"Xác nhận thu nhận {selected.Count} hồ sơ học viên mới vào CSDL?\n\n" +
             $"• Khóa học: {course.DisplayName}\n" +
             $"• Hạng GPLX / Hệ đào tạo: {Vm.SelectedHangGPLX} / {Vm.SelectedHangDaoTao}\n" +
             $"• Dải Số hồ sơ: {firstShs} → {lastShs}" +
             refreshWarningBlock +
+            crossDbWarningBlock +
             capacityLine +
             upgradeLine +
             forcedWarningLine + "\n" +
@@ -739,7 +827,7 @@ public partial class StudentAdmissionPage : UserControl
                 _shell.ReportProgress(pct, $"Đang lưu hồ sơ {p.Completed}/{p.Total}: {p.CurrentStudent}…");
             });
 
-            var inserted = await Vm.WriteSelectedToDatabaseAsync(settings, progress);
+            var inserted = await Vm.WriteSelectedToDatabaseAsync(settings, progress, minDailyMaDkSequence);
 
             var companionNote = string.Empty;
             if (_shell.ActiveCompanionSettings is not null)

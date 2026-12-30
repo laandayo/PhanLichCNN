@@ -1,0 +1,233 @@
+<UserControl x:Class="PhanLich.Views.Pages.LegacyCourseCopyPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Grid>
+    <Grid.ColumnDefinitions>
+      <ColumnDefinition Width="1.05*"/>
+      <ColumnDefinition Width="12"/>
+      <ColumnDefinition Width="1.15*"/>
+    </Grid.ColumnDefinitions>
+
+    <!-- Left Column: Configuration, Course Picker &amp; 4-Step Pipeline Preview, Execution -->
+    <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto">
+      <StackPanel>
+        <!-- Card 1: Configuration -->
+        <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,10" Padding="14,12">
+          <StackPanel>
+            <TextBlock Text="1. CẤU HÌNH COPY KHÓA MỚI → CŨ" FontWeight="Bold" FontSize="13.5" Margin="2,0,2,10"/>
+
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="140"/>
+                <ColumnDefinition Width="*"/>
+              </Grid.ColumnDefinitions>
+              <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+              </Grid.RowDefinitions>
+
+              <TextBlock Grid.Row="0" Text="Database nguồn:" VerticalAlignment="Center" Margin="4"/>
+              <ComboBox Grid.Row="0" Grid.Column="1" x:Name="SourceDbBox" IsEditable="True" ToolTip="Ví dụ: LX_CSDT_CDB_MOTO hoặc GPLX_CSDT_CDB_OTO"/>
+
+              <TextBlock Grid.Row="1" Text="Database đích (cũ):" VerticalAlignment="Center" Margin="4"/>
+              <ComboBox Grid.Row="1" Grid.Column="1" x:Name="TargetDbBox" IsEditable="True" ToolTip="Mặc định: gplx_csdt"/>
+
+              <TextBlock Grid.Row="2" Text="DB song song (ktra trùng):" VerticalAlignment="Center" Margin="4"/>
+              <ComboBox Grid.Row="2" Grid.Column="1" x:Name="SiblingDbBox" IsEditable="True" ToolTip="Tùy chọn: DB Ô tô/Xe máy còn lại để cảnh báo nếu có hồ sơ trùng ngày (để trống sẽ tự dò)"/>
+
+              <TextBlock Grid.Row="3" Text="Mã CSĐT đích (Bước 3):" VerticalAlignment="Center" Margin="4"/>
+              <TextBox Grid.Row="3" Grid.Column="1" x:Name="TargetCsdtBox" ToolTip="Mặc định: 44001 (dùng cho MaKH, MaDK và cột đơn vị)"/>
+
+              <TextBlock Grid.Row="4" Text="Thư mục sao lưu (.bak):" VerticalAlignment="Center" Margin="4"/>
+              <TextBox Grid.Row="4" Grid.Column="1" x:Name="BackupFolderBox" ToolTip="Đường dẫn trên MÁY CHỦ SQL Server để lưu file backup .bak"/>
+
+              <TextBlock Grid.Row="5" Text="Thư mục gốc ảnh đích:" VerticalAlignment="Center" Margin="4"/>
+              <TextBox Grid.Row="5" Grid.Column="1" x:Name="TargetImageRootBox" ToolTip="Để trống để tự động dò từ dữ liệu ảnh của DB đích (VD: \\192.168.1.100\gplx\CSDT)"/>
+            </Grid>
+
+            <CheckBox x:Name="BackupBeforeCopyCheck"
+                      Content="Tự động sao lưu (BACKUP DATABASE) DB đích trước khi copy (Bước 0)"
+                      Margin="4,8,4,6"
+                      IsChecked="True"/>
+
+            <WrapPanel Margin="0,4,0,0">
+              <Button x:Name="RefreshDbsBtn" Content="🔄 Nạp DS Database" Padding="10,6" Click="RefreshDbs_Click"/>
+              <Button x:Name="SaveConfigBtn" Style="{StaticResource PrimaryButtonStyle}" Content="💾 Lưu cấu hình" Padding="12,6" Click="SaveConfig_Click"/>
+            </WrapPanel>
+          </StackPanel>
+        </Border>
+
+        <!-- Card 2: Source Course &amp; 4-Step Pipeline -->
+        <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,10" Padding="14,12">
+          <StackPanel>
+            <TextBlock Text="2. CHỌN KHÓA HỌC (NGUỒN)" FontWeight="Bold" FontSize="13.5" Margin="2,0,2,8"/>
+
+            <DockPanel Margin="0,0,0,6">
+              <Button DockPanel.Dock="Right" x:Name="ReloadCoursesBtn" Content="🔄 Tải lại" Padding="10,6" Margin="6,0,0,0" Click="ReloadCourses_Click"/>
+              <ComboBox x:Name="SourceCourseBox"
+                        DisplayMemberPath="DisplayLabel"
+                        SelectionChanged="SourceCourseBox_SelectionChanged"/>
+            </DockPanel>
+
+            <DockPanel Margin="2,0,2,8">
+              <TextBlock Text="Hạng GPLX gốc:" VerticalAlignment="Center" FontWeight="SemiBold" Margin="0,0,8,0"/>
+              <TextBox x:Name="HangGplxBox" Width="85" VerticalAlignment="Center" ToolTip="Tự lấy từ KhoaHoc.HangGPLX; sửa tay nếu cần rồi bấm Kiểm tra trước" LostFocus="HangGplxBox_LostFocus"/>
+              <Button x:Name="CheckPreflightBtn" Content="🔎 Kiểm tra mã &amp; MaDK" Padding="10,4" Margin="8,0,0,0" Click="CheckPreflight_Click"/>
+              <TextBlock Text="(tự bỏ qua phân lịch xe/GV)" FontSize="11.5" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="8,0,0,0"/>
+            </DockPanel>
+
+            <!-- 4-Step Visual Pipeline -->
+            <Border Style="{StaticResource SubtlePanelStyle}" Padding="10,10" Margin="0,2,0,6">
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*"/>
+                  <ColumnDefinition Width="Auto"/>
+                  <ColumnDefinition Width="*"/>
+                  <ColumnDefinition Width="Auto"/>
+                  <ColumnDefinition Width="*"/>
+                  <ColumnDefinition Width="Auto"/>
+                  <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" HorizontalAlignment="Center">
+                  <TextBlock Text="Bước 0: Sao lưu" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center"/>
+                  <TextBlock x:Name="Step0Text" Text="gplx_csdt" FontWeight="Bold" FontSize="12" Foreground="{DynamicResource WarningBrush}" HorizontalAlignment="Center" Margin="0,3,0,0" TextWrapping="Wrap" TextAlignment="Center"/>
+                </StackPanel>
+
+                <TextBlock Grid.Column="1" Text="→" VerticalAlignment="Center" Foreground="{DynamicResource TextMutedBrush}" Margin="4,0"/>
+
+                <StackPanel Grid.Column="2" HorizontalAlignment="Center">
+                  <TextBlock Text="Bước 1: Copy" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center"/>
+                  <TextBlock x:Name="Step1Text" Text="—" FontWeight="Bold" FontSize="12" Foreground="{DynamicResource AccentBrush}" HorizontalAlignment="Center" Margin="0,3,0,0" TextWrapping="Wrap" TextAlignment="Center"/>
+                </StackPanel>
+
+                <TextBlock Grid.Column="3" Text="→" VerticalAlignment="Center" Foreground="{DynamicResource TextMutedBrush}" Margin="4,0"/>
+
+                <StackPanel Grid.Column="4" HorizontalAlignment="Center">
+                  <TextBlock Text="Bước 2: Đổi hạng" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center"/>
+                  <TextBlock x:Name="Step2Text" Text="—" FontWeight="Bold" FontSize="12" Foreground="{DynamicResource SuccessBrush}" HorizontalAlignment="Center" Margin="0,3,0,0" TextWrapping="Wrap" TextAlignment="Center"/>
+                </StackPanel>
+
+                <TextBlock Grid.Column="5" Text="→" VerticalAlignment="Center" Foreground="{DynamicResource TextMutedBrush}" Margin="4,0"/>
+
+                <StackPanel Grid.Column="6" HorizontalAlignment="Center">
+                  <TextBlock Text="Bước 3: Đổi CSĐT" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center"/>
+                  <TextBlock x:Name="Step3Text" Text="—" FontWeight="Bold" FontSize="12" Foreground="{DynamicResource AccentBrush}" HorizontalAlignment="Center" Margin="0,3,0,0" TextWrapping="Wrap" TextAlignment="Center"/>
+                </StackPanel>
+              </Grid>
+            </Border>
+
+            <!-- Preflight Status &amp; Warnings -->
+            <Border x:Name="PreflightAlertBorder"
+                    Style="{StaticResource SubtlePanelStyle}"
+                    Padding="10,8"
+                    Margin="0,2,0,0">
+              <TextBlock x:Name="PreflightStatusText"
+                         Text="Chọn Database nguồn và Khóa học để kiểm tra trước mã khóa đích, ảnh .jp2 và xung đột MaDK."
+                         FontSize="12"
+                         TextWrapping="Wrap"
+                         Foreground="{DynamicResource TextSecondaryBrush}"/>
+            </Border>
+          </StackPanel>
+        </Border>
+
+        <!-- Card 3: Execute -->
+        <Border Style="{StaticResource CardBorderStyle}" Padding="14,12">
+          <StackPanel>
+            <TextBlock Text="3. THỰC HIỆN" FontWeight="Bold" FontSize="13.5" Margin="2,0,2,8"/>
+
+            <Button x:Name="StartCopyBtn"
+                    Style="{StaticResource PrimaryButtonStyle}"
+                    Content="▶ BẮT ĐẦU (Copy + Đổi mã hạng + Đổi mã CSĐT + Ảnh .jp2)"
+                    FontWeight="Bold"
+                    FontSize="13.5"
+                    Padding="14,10"
+                    HorizontalContentAlignment="Center"
+                    Click="StartCopy_Click"/>
+
+            <ProgressBar x:Name="CopyProgressBar"
+                         Height="10"
+                         Margin="2,10,2,4"
+                         Minimum="0"
+                         Maximum="100"
+                         Value="0"/>
+
+            <TextBlock x:Name="CopyProgressText"
+                       Text="Sẵn sàng."
+                       FontSize="12"
+                       Foreground="{DynamicResource TextSecondaryBrush}"
+                       Margin="2,0,2,0"/>
+          </StackPanel>
+        </Border>
+      </StackPanel>
+    </ScrollViewer>
+
+    <!-- Right Column: Execution Log &amp; KPI Counters -->
+    <Grid Grid.Column="2">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="*"/>
+        <RowDefinition Height="10"/>
+        <RowDefinition Height="Auto"/>
+      </Grid.RowDefinitions>
+
+      <Border Grid.Row="0" Style="{StaticResource CardBorderStyle}" Padding="14,12">
+        <DockPanel>
+          <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+            <WrapPanel DockPanel.Dock="Right">
+              <Button Content="📋 Copy log" Padding="8,5" Click="CopyLog_Click"/>
+              <Button Content="🗑 Xóa log" Padding="8,5" Click="ClearLog_Click"/>
+              <Button Content="⬇ Xuất log" Padding="8,5" Click="ExportLog_Click"/>
+            </WrapPanel>
+            <TextBlock Text="4. NHẬT KÝ THỰC HIỆN" FontWeight="Bold" FontSize="13.5" VerticalAlignment="Center"/>
+          </DockPanel>
+
+          <TextBox x:Name="LogTextBox"
+                   IsReadOnly="True"
+                   AcceptsReturn="True"
+                   TextWrapping="Wrap"
+                   VerticalScrollBarVisibility="Auto"
+                   FontFamily="Consolas"
+                   FontSize="12"
+                   Padding="8"
+                   VerticalContentAlignment="Top"/>
+        </DockPanel>
+      </Border>
+
+      <!-- 3 KPI Stat Cards -->
+      <Grid Grid.Row="2">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*"/>
+          <ColumnDefinition Width="10"/>
+          <ColumnDefinition Width="*"/>
+          <ColumnDefinition Width="10"/>
+          <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+
+        <Border Grid.Column="0" Style="{StaticResource CardBorderStyle}" Padding="14,10">
+          <StackPanel>
+            <TextBlock x:Name="KpiStudentsText" Text="0" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}"/>
+            <TextBlock Text="Học viên đã copy" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"/>
+          </StackPanel>
+        </Border>
+
+        <Border Grid.Column="2" Style="{StaticResource CardBorderStyle}" Padding="14,10">
+          <StackPanel>
+            <TextBlock x:Name="KpiPhotosText" Text="0" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource SuccessBrush}"/>
+            <TextBlock Text="Ảnh .jp2 đã copy" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"/>
+          </StackPanel>
+        </Border>
+
+        <Border Grid.Column="4" Style="{StaticResource CardBorderStyle}" Padding="14,10">
+          <StackPanel>
+            <TextBlock x:Name="KpiElapsedText" Text="00:00" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+            <TextBlock Text="Thời gian thực hiện" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"/>
+          </StackPanel>
+        </Border>
+      </Grid>
+    </Grid>
+  </Grid>
+</UserControl>

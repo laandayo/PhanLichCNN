@@ -213,7 +213,8 @@ public sealed record StudentAdmissionBatchOptions(
     int UpgradeSoNamLaiXe = 5,
     int UpgradeSoKmLaiXe = 50000,
     string UpgradeHangGplxDaCo = "",
-    string UpgradeDvCapGplx = "44");
+    string UpgradeDvCapGplx = "44",
+    int MinDailyMaDkSequence = 0);
 
 public sealed record StudentAdmissionSummary(
     int TotalRows,

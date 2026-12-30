@@ -340,6 +340,21 @@ public sealed class GplxStudentAdmissionRepository : IStudentAdmissionRepository
                     ? string.Empty
                     : Convert.ToString(pMaDkParam.Value, CultureInfo.InvariantCulture)?.Trim() ?? string.Empty;
 
+                if (outVal == 0 &&
+                    options.MinDailyMaDkSequence > 1 &&
+                    LegacyCourseCodeTransformer.TryExtractMaDkSequence(generatedMaDk, out var prefixWithDate, out var currentSeq) &&
+                    currentSeq < options.MinDailyMaDkSequence)
+                {
+                    var shiftedMaDk = $"{prefixWithDate}-{options.MinDailyMaDkSequence:D6}";
+                    await ShiftNewlyInsertedMaDkInTransactionAsync(
+                        connection,
+                        transaction,
+                        generatedMaDk,
+                        shiftedMaDk,
+                        cancellationToken);
+                    generatedMaDk = shiftedMaDk;
+                }
+
                 var verifiedInDb = await VerifyInsertedStudentInTransactionAsync(
                     connection,
                     transaction,
@@ -808,6 +823,87 @@ public sealed class GplxStudentAdmissionRepository : IStudentAdmissionRepository
         }
 
         return !string.IsNullOrWhiteSpace(generatedMaDk);
+    }
+
+    private static async Task ShiftNewlyInsertedMaDkInTransactionAsync(
+        SqlConnection connection,
+        SqlTransaction transaction,
+        string oldMaDk,
+        string newMaDk,
+        CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(oldMaDk) ||
+            string.IsNullOrWhiteSpace(newMaDk) ||
+            string.Equals(oldMaDk, newMaDk, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        const string checkExistsSql = "SELECT COUNT(1) FROM [dbo].[NguoiLX] WHERE [MaDK] = @newMaDk;";
+        await using (var checkCmd = new SqlCommand(checkExistsSql, connection, transaction) { CommandTimeout = 15 })
+        {
+            checkCmd.Parameters.Add(new SqlParameter("@newMaDk", SqlDbType.VarChar, 30) { Value = newMaDk });
+            if (Convert.ToInt32(await checkCmd.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture) > 0)
+            {
+                throw new InvalidOperationException(
+                    $"Không thể tự nối mã MaDK '{oldMaDk}' → '{newMaDk}' vì mã '{newMaDk}' đã tồn tại trên DB hiện tại.");
+            }
+        }
+
+        var tablesInInsertOrder = new[] { "NguoiLX", "NguoiLX_HoSo", "NguoiLXHS_GiayTo" };
+        foreach (var table in tablesInInsertOrder)
+        {
+            var cols = await ReadCopyableColumnNamesInTransactionAsync(connection, transaction, table, ct);
+            if (cols.Count == 0 || !cols.Contains("MaDK", StringComparer.OrdinalIgnoreCase))
+                continue;
+
+            var targetList = string.Join(", ", cols.Select(c => $"[{c}]"));
+            var selectList = string.Join(", ", cols.Select(c =>
+                string.Equals(c, "MaDK", StringComparison.OrdinalIgnoreCase) ? "@newMaDk" : $"[{c}]"));
+
+            var cloneSql = $"INSERT INTO [dbo].[{table}] ({targetList}) SELECT {selectList} FROM [dbo].[{table}] WHERE [MaDK] = @oldMaDk;";
+            await using var cloneCmd = new SqlCommand(cloneSql, connection, transaction) { CommandTimeout = 20 };
+            cloneCmd.Parameters.Add(new SqlParameter("@newMaDk", SqlDbType.VarChar, 30) { Value = newMaDk });
+            cloneCmd.Parameters.Add(new SqlParameter("@oldMaDk", SqlDbType.VarChar, 30) { Value = oldMaDk });
+            await cloneCmd.ExecuteNonQueryAsync(ct);
+        }
+
+        var tablesInDeleteOrder = new[] { "NguoiLXHS_GiayTo", "NguoiLX_HoSo", "NguoiLX" };
+        foreach (var table in tablesInDeleteOrder)
+        {
+            var delSql = $"DELETE FROM [dbo].[{table}] WHERE [MaDK] = @oldMaDk;";
+            await using var delCmd = new SqlCommand(delSql, connection, transaction) { CommandTimeout = 20 };
+            delCmd.Parameters.Add(new SqlParameter("@oldMaDk", SqlDbType.VarChar, 30) { Value = oldMaDk });
+            await delCmd.ExecuteNonQueryAsync(ct);
+        }
+    }
+
+    private static async Task<List<string>> ReadCopyableColumnNamesInTransactionAsync(
+        SqlConnection connection,
+        SqlTransaction transaction,
+        string tableName,
+        CancellationToken ct)
+    {
+        const string sql = """
+            SELECT c.name
+            FROM sys.columns c
+            JOIN sys.tables t ON t.object_id = c.object_id
+            JOIN sys.schemas s ON s.schema_id = t.schema_id
+            JOIN sys.types ty ON ty.user_type_id = c.user_type_id
+            WHERE s.name = N'dbo' AND t.name = @tbl
+              AND c.is_identity = 0
+              AND c.is_computed = 0
+              AND ty.name NOT IN (N'timestamp', N'rowversion')
+            ORDER BY c.column_id;
+            """;
+
+        var list = new List<string>();
+        await using var cmd = new SqlCommand(sql, connection, transaction) { CommandTimeout = 15 };
+        cmd.Parameters.Add(new SqlParameter("@tbl", SqlDbType.NVarChar, 128) { Value = tableName });
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct))
+            list.Add(reader.GetString(0));
+        return list;
     }
 
     private static SqlParameter CreateSqlParameter(ProcParamMeta meta, object value)

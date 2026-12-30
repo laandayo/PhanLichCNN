@@ -767,6 +767,7 @@ public sealed class StudentAdmissionWorkspaceViewModel : INotifyPropertyChanged
     public async Task<int> WriteSelectedToDatabaseAsync(
         SqlConnectionSettings settings,
         IProgress<(int Completed, int Total, string CurrentStudent)>? progress = null,
+        int minDailyMaDkSequence = 0,
         CancellationToken ct = default)
     {
         if (CurrentCourse is null)
@@ -786,7 +787,8 @@ public sealed class StudentAdmissionWorkspaceViewModel : INotifyPropertyChanged
             UpgradeSoNamLaiXe: _upgradeSoNamLaiXe,
             UpgradeSoKmLaiXe: _upgradeSoKmLaiXe,
             UpgradeHangGplxDaCo: _upgradeHangGplxDaCo,
-            UpgradeDvCapGplx: string.IsNullOrWhiteSpace(_upgradeDvCapGplx) ? "44" : _upgradeDvCapGplx);
+            UpgradeDvCapGplx: string.IsNullOrWhiteSpace(_upgradeDvCapGplx) ? "44" : _upgradeDvCapGplx,
+            MinDailyMaDkSequence: minDailyMaDkSequence);
 
         try
         {
