@@ -55,8 +55,11 @@ public partial class PhotoAuditPage : UserControl
             ClearRecruiterBtn.Visibility = Vm.HasRecruiterFile ? Visibility.Visible : Visibility.Collapsed;
 
             ReloadCourseBtn.IsEnabled = isIdle && hasCourse && canLoad;
-            ImportRecruiterBtn.IsEnabled = isIdle && hasCourse;
-            ClearRecruiterBtn.IsEnabled = isIdle && Vm.HasRecruiterFile;
+            ImportRecruiterBtn.IsEnabled = isIdle && hasCourse && !_shell.IsBrowseOnlyMode;
+            ImportRecruiterBtn.ToolTip = _shell.IsBrowseOnlyMode
+                ? "Đang ở Chế độ Dò (Chỉ xem). Nhấn giữ nút 'Chế độ Dò' 1 giây ở thanh bên trái để mở khóa import/lưu CBTS."
+                : "Import cột Cán bộ tuyển sinh từ Excel / CSV.";
+            ClearRecruiterBtn.IsEnabled = isIdle && Vm.HasRecruiterFile && !_shell.IsBrowseOnlyMode;
             VerifyDiskBtn.IsEnabled = isIdle && Vm.Rows.Any(r => !string.IsNullOrWhiteSpace(r.DuongDanAnh));
             ExportExcelBtn.IsEnabled = isIdle && Vm.Rows.Count > 0;
 
@@ -178,6 +181,11 @@ public partial class PhotoAuditPage : UserControl
 
     private async void ImportRecruiter_Click(object sender, RoutedEventArgs e)
     {
+        if (_shell.IsBrowseOnlyMode)
+        {
+            _shell.RequestMessage("Phần mềm đang ở Chế độ Dò (Chỉ xem). Hãy nhấn giữ nút 'Chế độ Dò' 1 giây ở thanh bên trái để mở khóa import & lưu CBTS.");
+            return;
+        }
         var dlg = new OpenFileDialog
         {
             Title = "Chọn File Excel / CSV có cột Cán bộ tuyển sinh",
@@ -243,6 +251,11 @@ public partial class PhotoAuditPage : UserControl
 
     private void ClearRecruiter_Click(object sender, RoutedEventArgs e)
     {
+        if (_shell.IsBrowseOnlyMode)
+        {
+            _shell.RequestMessage("Phần mềm đang ở Chế độ Dò (Chỉ xem).");
+            return;
+        }
         Vm.ClearRecruiterExcel();
         RefreshView();
     }

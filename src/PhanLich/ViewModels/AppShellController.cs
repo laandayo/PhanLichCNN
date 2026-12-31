@@ -56,6 +56,7 @@ public sealed class AppShellController
     public IReadOnlyList<TrainingVehicle> CourseVehicles { get; private set; } = [];
 
     public bool IsBusy { get; private set; }
+    public bool IsBrowseOnlyMode { get; private set; } = true;
     public double? ProgressPercentage { get; private set; }
     public string FooterMessage { get; private set; } = "Chưa kết nối SQL Server — mở mục 'Kết nối & Cài đặt' để bắt đầu.";
     public string ConnectionBanner { get; private set; } = "Chưa kết nối";
@@ -81,12 +82,18 @@ public sealed class AppShellController
 
     public bool CanEnterScheduling => Capabilities?.CanEnterScheduling == true;
     public bool CanLoadCourseStudents => Capabilities?.CanLoadCourseStudents == true;
-    public bool CanWriteCourseMemberships => Capabilities?.CanWriteCourseMemberships == true;
-    public bool CanWriteVehicleSchedules => Capabilities?.CanWriteVehicleSchedules == true;
-    public bool CanWriteTeacherWorkSchedules => Capabilities?.CanWriteTeacherWorkSchedules == true;
-    public bool CanWriteStudentExamResults => Capabilities?.CanWriteStudentExamResults == true;
-    public bool CanWriteStudentAdmissions => Capabilities?.CanWriteStudentAdmissions == true;
+    public bool RawCanWriteVehicleSchedules => Capabilities?.CanWriteVehicleSchedules == true;
+    public bool RawCanWriteTeacherWorkSchedules => Capabilities?.CanWriteTeacherWorkSchedules == true;
+    public bool CanWriteCourseMemberships => !IsBrowseOnlyMode && Capabilities?.CanWriteCourseMemberships == true;
+    public bool CanWriteVehicleSchedules => !IsBrowseOnlyMode && Capabilities?.CanWriteVehicleSchedules == true;
+    public bool CanWriteTeacherWorkSchedules => !IsBrowseOnlyMode && Capabilities?.CanWriteTeacherWorkSchedules == true;
+    public bool CanWriteStudentExamResults => !IsBrowseOnlyMode && Capabilities?.CanWriteStudentExamResults == true;
+    public bool CanWriteStudentAdmissions => !IsBrowseOnlyMode && Capabilities?.CanWriteStudentAdmissions == true;
     public bool IsIdle => !IsBusy && !Workspace.IsBusy && !TeacherWorkWorkspace.IsBusy && !StudentAdmissionWorkspace.IsBusy && !StudentExamWorkspace.IsBusy && !TuitionWorkspace.IsBusy && !PhotoAuditWorkspace.IsBusy && !LegacyCourseCopyWorkspace.IsBusy;
+
+    public bool HasSavedMainConnection =>
+        !string.IsNullOrWhiteSpace(Settings.LastServer) &&
+        !string.IsNullOrWhiteSpace(Settings.LastDatabase);
 
     public event Action? StateChanged;
     public event Action<AppPageId>? NavigationRequested;
@@ -99,7 +106,7 @@ public sealed class AppShellController
     public AppShellController()
     {
         Settings = SettingsService.Load();
-        ThemeManager.ApplyTheme(Settings.IsDarkTheme);
+        ThemeManager.ApplyTheme(Settings.IsDarkTheme, IsBrowseOnlyMode);
 
         var vehicleValidation = new ScheduleValidationService(ScheduleRepository, new ScheduleConflictEngine());
         Workspace = new ScheduleWorkspaceViewModel(ScheduleRepository, vehicleValidation)
@@ -217,9 +224,18 @@ public sealed class AppShellController
                     Settings.CompanionUserName,
                     candidate.Password);
 
-                await CompanionRepository.EnsureSchemaAsync(normalized);
-                ActiveCompanionSettings = normalized;
-                CompanionConnectionBanner = $"Đã kết nối & sẵn sàng bảng CBTS · DB: {normalized.Database} ({normalized.Server})";
+                if (IsBrowseOnlyMode)
+                {
+                    await CompanionRepository.TestConnectionAndListDatabasesAsync(normalized);
+                    ActiveCompanionSettings = normalized;
+                    CompanionConnectionBanner = $"Đã kết nối CSDL phụ (Chế độ Dò - chỉ đọc) · DB: {normalized.Database} ({normalized.Server})";
+                }
+                else
+                {
+                    await CompanionRepository.EnsureSchemaAsync(normalized);
+                    ActiveCompanionSettings = normalized;
+                    CompanionConnectionBanner = $"Đã kết nối & sẵn sàng bảng CBTS · DB: {normalized.Database} ({normalized.Server})";
+                }
 
                 if (SelectedCourse is Course c)
                     await RefreshPhotoAuditCompanionRecruitersAsync(c);
@@ -267,6 +283,7 @@ public sealed class AppShellController
 
     public async Task<int> SyncRecruitersToCompanionDbAsync(string maKH, IEnumerable<RecruiterCompanionEntry> entries)
     {
+        EnsureEditableMode("lưu/đồng bộ Cán bộ tuyển sinh vào CSDL phụ");
         if (ActiveCompanionSettings is null)
             return 0;
 
@@ -274,6 +291,52 @@ public sealed class AppShellController
         if (SelectedCourse is Course c && string.Equals(c.MaKH, maKH, StringComparison.OrdinalIgnoreCase))
             await RefreshPhotoAuditCompanionRecruitersAsync(c);
         return saved;
+    }
+
+    public void SetBrowseOnlyMode(bool browseOnly)
+    {
+        if (IsBrowseOnlyMode == browseOnly)
+            return;
+
+        IsBrowseOnlyMode = browseOnly;
+        ThemeManager.ApplyTheme(Settings.IsDarkTheme, IsBrowseOnlyMode);
+        FooterMessage = browseOnly
+            ? "Đã bật Chế độ Dò (Chỉ xem & tra cứu — Đã khóa mọi thao tác thay đổi dữ liệu)."
+            : "Đã chuyển sang Chế độ Thường (Cho phép lưu và cập nhật dữ liệu).";
+        RaiseStateChanged();
+    }
+
+    public void ToggleBrowseOnlyMode() => SetBrowseOnlyMode(!IsBrowseOnlyMode);
+
+    public void EnsureEditableMode(string actionDescription)
+    {
+        if (IsBrowseOnlyMode)
+        {
+            throw new InvalidOperationException(
+                $"Phần mềm đang ở Chế độ Dò (Chỉ xem) — không thể {actionDescription}. " +
+                "Hãy nhấn giữ nút 'Chế độ Dò' ở góc dưới thanh bên trái khoảng 1 giây để chuyển sang Chế độ Thường.");
+        }
+    }
+
+    public SqlConnectionSettings? BuildSavedMainConnectionSettings()
+    {
+        if (!HasSavedMainConnection)
+            return null;
+
+        return new SqlConnectionSettings(
+            Settings.LastServer.Trim(),
+            Settings.LastDatabase.Trim(),
+            Settings.UseWindowsAuthentication,
+            Settings.UseWindowsAuthentication ? string.Empty : Settings.LastUserName.Trim(),
+            Settings.UseWindowsAuthentication ? string.Empty : LocalSecretProtector.Unprotect(Settings.LastPasswordProtected));
+    }
+
+    public async Task<bool> TryAutoConnectOnStartupAsync()
+    {
+        if (BuildSavedMainConnectionSettings() is not SqlConnectionSettings saved)
+            return false;
+
+        return await DiscoverDatabaseAsync(saved, reportFailureDialog: false);
     }
 
     public void RequestNavigate(AppPageId page) => NavigationRequested?.Invoke(page);
@@ -315,7 +378,7 @@ public sealed class AppShellController
     {
         var nextDark = !ThemeManager.IsDark;
         Settings.Theme = nextDark ? "Dark" : "Light";
-        ThemeManager.ApplyTheme(nextDark);
+        ThemeManager.ApplyTheme(nextDark, IsBrowseOnlyMode);
         SettingsService.TrySave(Settings);
         FooterMessage = nextDark ? "Đã chuyển sang giao diện Tông Tối (Dark Mode)." : "Đã chuyển sang giao diện Tông Sáng (Light Mode).";
         RaiseStateChanged();
@@ -324,7 +387,7 @@ public sealed class AppShellController
     public void SaveAndApplySettings()
     {
         Settings.Sanitize();
-        ThemeManager.ApplyTheme(Settings.IsDarkTheme);
+        ThemeManager.ApplyTheme(Settings.IsDarkTheme, IsBrowseOnlyMode);
         Workspace.BlockTeacherConflicts = Settings.BlockTeacherDoubleBooking;
         if (string.IsNullOrWhiteSpace(QuickLocationText))
             QuickLocationText = Settings.DefaultLocation;
@@ -371,14 +434,15 @@ public sealed class AppShellController
         finally { SetBusy(false); }
     }
 
-    public async Task<bool> DiscoverDatabaseAsync(SqlConnectionSettings candidate)
+    public async Task<bool> DiscoverDatabaseAsync(SqlConnectionSettings candidate, bool reportFailureDialog = true)
     {
         try
         {
             SetBusy(true, "Đang đọc metadata, kiểm tra tương thích và tải danh mục…");
             if (string.IsNullOrWhiteSpace(candidate.Database))
             {
-                MessageRequested?.Invoke("Hãy chọn hoặc nhập tên Database trước khi bấm Kết nối & Discover DB.");
+                if (reportFailureDialog)
+                    MessageRequested?.Invoke("Hãy chọn hoặc nhập tên Database trước khi bấm Kết nối & Discover DB.");
                 return false;
             }
 
@@ -422,7 +486,17 @@ public sealed class AppShellController
         }
         catch (Exception ex)
         {
-            ReportError("Discover Database thất bại", ex);
+            if (reportFailureDialog)
+            {
+                ReportError("Discover Database thất bại", ex);
+            }
+            else
+            {
+                Log($"startup auto-connect failed: {ex.Message}");
+                ConnectionBanner = $"Chưa tự kết nối được ({Settings.LastDatabase})";
+                FooterMessage = $"Tự động kết nối DB '{candidate.Database}' chưa thành công: {ex.Message} — Hãy kiểm tra ở mục Kết nối & Cài đặt.";
+                RaiseStateChanged();
+            }
             return false;
         }
         finally { SetBusy(false); }
@@ -455,6 +529,7 @@ public sealed class AppShellController
         IReadOnlyList<Teacher> teachersToAdd,
         IReadOnlyList<TrainingVehicle> vehiclesToAdd)
     {
+        EnsureEditableMode("gán Giáo viên / Xe tập vào khóa học");
         if (SelectedCourse is not Course course)
             throw new InvalidOperationException("Chưa chọn khóa học.");
         if (!CanWriteCourseMemberships)

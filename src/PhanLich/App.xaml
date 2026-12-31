@@ -4,7 +4,7 @@
   <Application.Resources>
     <ResourceDictionary>
       <ResourceDictionary.MergedDictionaries>
-        <ResourceDictionary Source="Themes/LightTheme.xaml"/>
+        <ResourceDictionary Source="Themes/LightBrowseTheme.xaml"/>
         <ResourceDictionary Source="Themes/ModernStyles.xaml"/>
       </ResourceDictionary.MergedDictionaries>
     </ResourceDictionary>

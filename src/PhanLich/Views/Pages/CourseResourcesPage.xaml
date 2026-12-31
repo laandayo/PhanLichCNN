@@ -15,7 +15,12 @@
           <Button x:Name="GoAssignBtn" Content="👥 Quản lý khóa học" Click="GoAssign_Click"/>
           <Button x:Name="GoBatchBtn" Style="{StaticResource PrimaryButtonStyle}" Content="🚗 Phân lịch Xe tập" Click="GoBatch_Click"/>
           <Button x:Name="GoTeacherWorkBtn" Style="{StaticResource PrimaryButtonStyle}" Content="🧑‍🏫 Phân lịch Giáo viên" Click="GoTeacherWork_Click"/>
-          <Button x:Name="ExportWordTkbBtn" Content="📝 Xuất / In TKB Word" ToolTip="Xuất/In Thời khóa biểu Lý thuyết theo đúng mẫu Word chuẩn của trường" Click="ExportWordTkb_Click"/>
+          <Button x:Name="ExportWordTkbBtn" ToolTip="Xuất / Xem trước &amp; In Thời khóa biểu Lý thuyết theo đúng mẫu Word chuẩn của trường" Click="ExportWordTkb_Click">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+              <Path Style="{StaticResource ActionVectorIconStyle}" Data="{StaticResource IconWordDocGeometry}" Margin="0,0,6,0"/>
+              <TextBlock Style="{StaticResource ButtonTextStyle}" Text="Xuất / In TKB mẫu"/>
+            </StackPanel>
+          </Button>
         </WrapPanel>
         <StackPanel VerticalAlignment="Center">
           <TextBlock x:Name="CourseHeaderTitle" Text="Chưa chọn khóa học" FontSize="15" FontWeight="Bold"/>

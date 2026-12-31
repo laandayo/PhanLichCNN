@@ -61,7 +61,12 @@
         <WrapPanel VerticalAlignment="Center">
           <Button x:Name="ImportBtn" Content="📂 Import Excel (.xlsx)" Click="ImportExcel_Click"/>
           <Button x:Name="ExportBtn" Content="📥 Xuất Excel mẫu / Xuất nháp" Click="ExportExcel_Click"/>
-          <Button x:Name="ExportWordTkbBtn" Content="📝 Xuất / In TKB Word (.docx)" ToolTip="Xuất/In Thời khóa biểu Lý thuyết theo đúng mẫu Word chuẩn của trường" Click="ExportWordTkb_Click"/>
+          <Button x:Name="ExportWordTkbBtn" ToolTip="Xuất / Xem trước &amp; In Thời khóa biểu Lý thuyết theo đúng mẫu Word chuẩn của trường" Click="ExportWordTkb_Click">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+              <Path Style="{StaticResource ActionVectorIconStyle}" Data="{StaticResource IconWordDocGeometry}" Margin="0,0,6,0"/>
+              <TextBlock Style="{StaticResource ButtonTextStyle}" Text="Xuất / In TKB mẫu"/>
+            </StackPanel>
+          </Button>
           <Button x:Name="ValidateBtn" Style="{StaticResource PrimaryButtonStyle}" Content="✔ Kiểm tra Batch Lịch Giáo viên" Click="Validate_Click"/>
           <Button x:Name="WriteBtn" Style="{StaticResource SuccessButtonStyle}" Content="💾 Ghi Lịch Giáo viên vào Database" Click="Write_Click"/>
           <Button x:Name="DeleteSelectedBtn" Style="{StaticResource DangerButtonStyle}" Content="🗑️ Xóa dòng chọn" Click="DeleteSelected_Click"/>

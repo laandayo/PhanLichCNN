@@ -72,6 +72,9 @@ public partial class TeacherWorkBatchPage : UserControl
         ExportBtn.IsEnabled = idle && canEnter;
         ValidateBtn.IsEnabled = idle && canEnter && hasRows;
         WriteBtn.IsEnabled = idle && _shell.TeacherWorkWorkspace.CanWrite && _shell.CanWriteTeacherWorkSchedules;
+        WriteBtn.ToolTip = _shell.IsBrowseOnlyMode
+            ? "Đang ở Chế độ Dò (Chỉ xem). Nhấn giữ nút 'Chế độ Dò' 1 giây ở thanh bên trái để mở khóa ghi dữ liệu."
+            : "Ghi toàn bộ lịch làm việc giáo viên hợp lệ vào database.";
         DeleteSelectedBtn.IsEnabled = idle && hasRows;
         ClearAllBtn.IsEnabled = idle && hasRows;
     }
@@ -346,6 +349,11 @@ public partial class TeacherWorkBatchPage : UserControl
     private async void Write_Click(object sender, RoutedEventArgs e)
     {
         WorkScheduleGrid.CommitEdit(DataGridEditingUnit.Row, true);
+        if (_shell.IsBrowseOnlyMode)
+        {
+            _shell.RequestMessage("Phần mềm đang ở Chế độ Dò (Chỉ xem). Hãy nhấn giữ nút 'Chế độ Dò' 1 giây ở thanh bên trái để mở khóa ghi lịch.");
+            return;
+        }
         if (!_shell.TeacherWorkWorkspace.CanWrite || !_shell.CanWriteTeacherWorkSchedules) return;
 
         SqlConnectionSettings settings;

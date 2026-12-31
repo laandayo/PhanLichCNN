@@ -211,7 +211,12 @@ public partial class CourseAssignmentPage : UserControl
         AvailVehiclesHeader.Text = $"XE TẬP CHƯA GÁN ({_availableVehicles.Count})";
         AssignedVehiclesHeader.Text = $"XE TẬP TRONG KHÓA ({_shell.CourseVehicles.Count} đã lưu + {_pendingVehiclePlates.Count} chờ lưu)";
 
-        SaveAssignBtn.Content = $"💾 Lưu Gán vào Khóa học ({pendingTotal} mới)";
+        SaveAssignBtn.Content = _shell.IsBrowseOnlyMode
+            ? "🔒 Đang ở Chế độ Dò (Chỉ xem)"
+            : $"💾 Lưu Gán vào Khóa học ({pendingTotal} mới)";
+        SaveAssignBtn.ToolTip = _shell.IsBrowseOnlyMode
+            ? "Đang ở Chế độ Dò (Chỉ xem). Nhấn giữ nút 'Chế độ Dò' 1 giây ở thanh bên trái để mở khóa ghi dữ liệu."
+            : "Lưu danh sách Giáo viên và Xe tập mới vào khóa học đang chọn.";
         SaveAssignBtn.IsEnabled = _shell.IsIdle && _shell.SelectedCourse is not null && _shell.CanWriteCourseMemberships && pendingTotal > 0;
         ClearPendingBtn.IsEnabled = _shell.IsIdle && pendingTotal > 0;
     }
@@ -300,6 +305,11 @@ public partial class CourseAssignmentPage : UserControl
 
     private async void SaveAssignments_Click(object sender, RoutedEventArgs e)
     {
+        if (_shell.IsBrowseOnlyMode)
+        {
+            _shell.RequestMessage("Phần mềm đang ở Chế độ Dò (Chỉ xem). Hãy nhấn giữ nút 'Chế độ Dò' 1 giây ở thanh bên trái để mở khóa lưu dữ liệu.");
+            return;
+        }
         if (_shell.SelectedCourse is not Course course) return;
         var newTeachers = _assignedTeachers.Where(x => x.IsPendingNew).Select(x => x.Source).ToList();
         var newVehicles = _assignedVehicles.Where(x => x.IsPendingNew).Select(x => x.Source).ToList();

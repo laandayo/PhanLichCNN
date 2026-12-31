@@ -66,6 +66,59 @@
           </StackPanel>
         </Border>
 
+        <!-- Hold 1 Second to Toggle Browse-Only Mode (Chế độ Dò) -->
+        <Border DockPanel.Dock="Bottom"
+                x:Name="BrowseModeHoldCard"
+                Style="{StaticResource SubtlePanelStyle}"
+                BorderBrush="{DynamicResource AccentBrush}"
+                Margin="2,8,2,0"
+                Padding="0"
+                ClipToBounds="True"
+                Cursor="Hand"
+                MouseLeftButtonDown="BrowseModeHoldCard_MouseLeftButtonDown"
+                MouseLeftButtonUp="BrowseModeHoldCard_MouseLeftButtonUp"
+                LostMouseCapture="BrowseModeHoldCard_LostMouseCapture"
+                ToolTip="Nhấn và giữ khoảng 1 giây để bật / tắt Chế độ Dò (Chỉ xem dữ liệu)">
+          <Grid>
+            <Border x:Name="BrowseHoldProgressFill"
+                    HorizontalAlignment="Left"
+                    Width="0"
+                    CornerRadius="7"
+                    Background="{DynamicResource AccentSubtleBrush}"
+                    Opacity="0.95"/>
+            <StackPanel Margin="9,8">
+              <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" x:Name="BrowseModeHeaderRow">
+                <Border Width="20" Height="20" VerticalAlignment="Center" x:Name="BrowseModeIconHost" Margin="0,0,7,0">
+                  <Path x:Name="BrowseModeIconPath"
+                        Width="17"
+                        Height="17"
+                        Stretch="Uniform"
+                        Stroke="{DynamicResource AccentBrush}"
+                        StrokeThickness="1.9"
+                        StrokeStartLineCap="Round"
+                        StrokeEndLineCap="Round"
+                        StrokeLineJoin="Round"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        Data="{StaticResource IconBrowseEyeGeometry}"/>
+                </Border>
+                <TextBlock x:Name="BrowseModeTitleText"
+                           Text="Chế độ Dò (Chỉ xem)"
+                           FontWeight="Bold"
+                           FontSize="12"
+                           Foreground="{DynamicResource AccentBrush}"
+                           VerticalAlignment="Center"/>
+              </StackPanel>
+              <TextBlock x:Name="BrowseModeHintText"
+                         Text="Nhấn giữ 1 giây để mở khóa ghi"
+                         FontSize="10.8"
+                         Foreground="{DynamicResource TextMutedBrush}"
+                         Margin="0,2,0,0"
+                         TextTrimming="CharacterEllipsis"/>
+            </StackPanel>
+          </Grid>
+        </Border>
+
         <!-- Navigation Menu Items -->
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
           <StackPanel>

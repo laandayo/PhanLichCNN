@@ -103,6 +103,10 @@ public sealed class TheoryTimetablePreviewRow : INotifyPropertyChanged
         }
     }
 
+    public static IReadOnlyList<string> SharedSessionOptions { get; } = ["Sáng", "Chiều", "Tối"];
+    public IReadOnlyList<string> SessionOptions => SharedSessionOptions;
+    public bool IsEditableRow => !IsStaticExamRow;
+
     public string FormattedDateColumn =>
         IsStaticExamRow
             ? "Bố trí kế hoạch sau"
@@ -116,9 +120,45 @@ public sealed class TheoryTimetablePreviewRow : INotifyPropertyChanged
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
 }
 
+public sealed class TheoryTimetablePageSetup
+{
+    public bool IsLandscape { get; set; }
+    public bool HorizontalCenter { get; set; } = true;
+    public double MarginTopCm { get; set; } = 1.5;
+    public double MarginBottomCm { get; set; } = 1.5;
+    public double MarginLeftCm { get; set; } = 1.8;
+    public double MarginRightCm { get; set; } = 1.8;
+    public double TableWidthPercent { get; set; } = 100.0;
+    public double BaseFontSizePt { get; set; } = 11.0;
+    public double CellPaddingPt { get; set; } = 2.5;
+    // Relative column weights matching assets/tkb_template.docx (580, 2420, 2673, 2558, 1386 => 9617)
+    public double ColTtWeight { get; set; } = 6.0;
+    public double ColSubjectWeight { get; set; } = 25.2;
+    public double ColTeacherWeight { get; set; } = 27.8;
+    public double ColDateWeight { get; set; } = 26.6;
+    public double ColDurationWeight { get; set; } = 14.4;
+
+    public TheoryTimetablePageSetup Clone() => (TheoryTimetablePageSetup)MemberwiseClone();
+
+    public double[] GetNormalizedColumnFractions()
+    {
+        var raw = new[]
+        {
+            Math.Max(2.0, ColTtWeight),
+            Math.Max(5.0, ColSubjectWeight),
+            Math.Max(5.0, ColTeacherWeight),
+            Math.Max(5.0, ColDateWeight),
+            Math.Max(4.0, ColDurationWeight)
+        };
+        var sum = raw.Sum();
+        return raw.Select(v => v / sum).ToArray();
+    }
+}
+
 public sealed record TheoryTimetableExportOptions(
     string HangClassesText,
     IReadOnlyDictionary<int, string> TeacherBySubject,
     IReadOnlyList<TheoryTimetablePreviewRow> Rows,
     DateTime AppliedStartDate,
-    DateTime AppliedEndDate);
+    DateTime AppliedEndDate,
+    TheoryTimetablePageSetup? PageSetup = null);

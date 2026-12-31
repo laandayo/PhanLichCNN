@@ -209,6 +209,7 @@ public static class TheoryTimetableWordService
             var body = doc.Root?.Element(W + "body")
                 ?? throw new InvalidDataException("File mẫu Word không hợp lệ (thiếu w:body).");
 
+            var setup = options.PageSetup ?? new TheoryTimetablePageSetup();
             var bodyParagraphs = body.Elements(W + "p").ToList();
             if (bodyParagraphs.Count > 7)
             {
@@ -224,6 +225,13 @@ public static class TheoryTimetableWordService
                 var appliedLine =
                     $"Thời gian áp dụng: {options.AppliedStartDate:dd/MM/yyyy} đến ngày {options.AppliedEndDate:dd/MM/yyyy}";
                 SetParagraphTextPreservingFormat(bodyParagraphs[7], appliedLine);
+
+                // Remove asymmetric negative indents so title lines are truly horizontally centered
+                if (setup.HorizontalCenter)
+                {
+                    for (var i = 4; i <= 7; i++)
+                        EnforceParagraphHorizontalCenter(bodyParagraphs[i]);
+                }
             }
 
             var table = body.Elements(W + "tbl").FirstOrDefault()
@@ -261,12 +269,201 @@ public static class TheoryTimetableWordService
                     SetParagraphTextPreservingFormat(dateCellP, row.FormattedDateColumn);
             }
 
+            ApplyPageSetupAndTableCentering(body, table, setup);
+
             using var entryWrite = docEntry.Open();
             entryWrite.SetLength(0);
             doc.Save(entryWrite, SaveOptions.DisableFormatting);
         }
 
         return ms.ToArray();
+    }
+
+    private static int CmToTwips(double cm) => (int)Math.Round(cm * 566.929133858);
+
+    private static void EnforceParagraphHorizontalCenter(XElement paragraph)
+    {
+        var pPr = paragraph.Element(W + "pPr");
+        if (pPr is null)
+        {
+            pPr = new XElement(W + "pPr");
+            paragraph.AddFirst(pPr);
+        }
+
+        var ind = pPr.Element(W + "ind");
+        if (ind is null)
+        {
+            ind = new XElement(W + "ind");
+            pPr.AddFirst(ind);
+        }
+        ind.SetAttributeValue(W + "left", "0");
+        ind.SetAttributeValue(W + "right", "0");
+        ind.Attribute(W + "hanging")?.Remove();
+        ind.Attribute(W + "firstLine")?.Remove();
+
+        var jc = pPr.Element(W + "jc");
+        if (jc is null)
+        {
+            jc = new XElement(W + "jc");
+            ind.AddAfterSelf(jc);
+        }
+        jc.SetAttributeValue(W + "val", "center");
+    }
+
+    private static void ApplyPageSetupAndTableCentering(XElement body, XElement table, TheoryTimetablePageSetup setup)
+    {
+        var sectPr = body.Element(W + "sectPr");
+        if (sectPr is null)
+        {
+            sectPr = new XElement(W + "sectPr");
+            body.Add(sectPr);
+        }
+
+        // Standard A4 size in twips: 210mm x 297mm = 11906 x 16838
+        var pageWidthTwips = setup.IsLandscape ? 16838 : 11906;
+        var pageHeightTwips = setup.IsLandscape ? 11906 : 16838;
+
+        var pgSz = sectPr.Element(W + "pgSz");
+        if (pgSz is null)
+        {
+            pgSz = new XElement(W + "pgSz");
+            sectPr.AddFirst(pgSz);
+        }
+        pgSz.SetAttributeValue(W + "w", pageWidthTwips);
+        pgSz.SetAttributeValue(W + "h", pageHeightTwips);
+        if (setup.IsLandscape)
+            pgSz.SetAttributeValue(W + "orient", "landscape");
+        else
+            pgSz.Attribute(W + "orient")?.Remove();
+
+        var topTwips = CmToTwips(Math.Clamp(setup.MarginTopCm, 0.5, 5.0));
+        var bottomTwips = CmToTwips(Math.Clamp(setup.MarginBottomCm, 0.5, 5.0));
+        var leftTwips = CmToTwips(Math.Clamp(setup.MarginLeftCm, 0.5, 5.0));
+        var rightTwips = CmToTwips(Math.Clamp(setup.MarginRightCm, 0.5, 5.0));
+
+        if (setup.HorizontalCenter)
+        {
+            var avg = (int)Math.Round((leftTwips + rightTwips) / 2.0);
+            leftTwips = avg;
+            rightTwips = avg;
+        }
+
+        var pgMar = sectPr.Element(W + "pgMar");
+        if (pgMar is null)
+        {
+            pgMar = new XElement(W + "pgMar");
+            pgSz.AddAfterSelf(pgMar);
+        }
+        pgMar.SetAttributeValue(W + "top", topTwips);
+        pgMar.SetAttributeValue(W + "bottom", bottomTwips);
+        pgMar.SetAttributeValue(W + "left", leftTwips);
+        pgMar.SetAttributeValue(W + "right", rightTwips);
+
+        var printableTwips = Math.Max(4000, pageWidthTwips - leftTwips - rightTwips);
+        var widthFactor = Math.Clamp(setup.TableWidthPercent, 60.0, 100.0) / 100.0;
+        var targetTableTwips = (int)Math.Round(printableTwips * widthFactor);
+
+        var tblPr = table.Element(W + "tblPr");
+        if (tblPr is null)
+        {
+            tblPr = new XElement(W + "tblPr");
+            table.AddFirst(tblPr);
+        }
+
+        var tblW = tblPr.Element(W + "tblW");
+        if (tblW is null)
+        {
+            tblW = new XElement(W + "tblW");
+            tblPr.AddFirst(tblW);
+        }
+        tblW.SetAttributeValue(W + "w", targetTableTwips);
+        tblW.SetAttributeValue(W + "type", "dxa");
+
+        if (setup.HorizontalCenter)
+        {
+            var tblJc = tblPr.Element(W + "jc");
+            if (tblJc is null)
+            {
+                tblJc = new XElement(W + "jc");
+                tblW.AddAfterSelf(tblJc);
+            }
+            tblJc.SetAttributeValue(W + "val", "center");
+
+            var tblInd = tblPr.Element(W + "tblInd");
+            if (tblInd is not null)
+            {
+                tblInd.SetAttributeValue(W + "w", "0");
+                tblInd.SetAttributeValue(W + "type", "dxa");
+            }
+        }
+
+        var fractions = setup.GetNormalizedColumnFractions();
+        var colWidths = new int[5];
+        var assigned = 0;
+        for (var i = 0; i < 4; i++)
+        {
+            colWidths[i] = Math.Max(360, (int)Math.Round(targetTableTwips * fractions[i]));
+            assigned += colWidths[i];
+        }
+        colWidths[4] = Math.Max(480, targetTableTwips - assigned);
+
+        // Keep tblGrid in exact sync with tblW
+        var tblGrid = table.Element(W + "tblGrid");
+        if (tblGrid is not null)
+        {
+            var gridCols = tblGrid.Elements(W + "gridCol").ToList();
+            for (var i = 0; i < Math.Min(5, gridCols.Count); i++)
+                gridCols[i].SetAttributeValue(W + "w", colWidths[i]);
+        }
+
+        // Update cell widths and optional custom font size
+        var applyCustomFont = Math.Abs(setup.BaseFontSizePt - 11.0) > 0.05;
+        var halfPts = Math.Clamp((int)Math.Round(setup.BaseFontSizePt * 2.0), 14, 30);
+
+        foreach (var tr in table.Elements(W + "tr"))
+        {
+            var cells = tr.Elements(W + "tc").ToList();
+            for (var i = 0; i < Math.Min(5, cells.Count); i++)
+            {
+                var tcPr = cells[i].Element(W + "tcPr");
+                if (tcPr is null)
+                {
+                    tcPr = new XElement(W + "tcPr");
+                    cells[i].AddFirst(tcPr);
+                }
+
+                var tcW = tcPr.Element(W + "tcW");
+                if (tcW is null)
+                {
+                    tcW = new XElement(W + "tcW");
+                    tcPr.AddFirst(tcW);
+                }
+                tcW.SetAttributeValue(W + "w", colWidths[i]);
+                tcW.SetAttributeValue(W + "type", "dxa");
+
+                if (applyCustomFont)
+                {
+                    foreach (var rPr in cells[i].Descendants(W + "rPr"))
+                    {
+                        var sz = rPr.Element(W + "sz");
+                        if (sz is null)
+                        {
+                            sz = new XElement(W + "sz");
+                            rPr.Add(sz);
+                        }
+                        sz.SetAttributeValue(W + "val", halfPts);
+
+                        var szCs = rPr.Element(W + "szCs");
+                        if (szCs is null)
+                        {
+                            szCs = new XElement(W + "szCs");
+                            rPr.Add(szCs);
+                        }
+                        szCs.SetAttributeValue(W + "val", halfPts);
+                    }
+                }
+            }
+        }
     }
 
     private static void SetParagraphTextPreservingFormat(XElement paragraph, string text)

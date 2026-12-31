@@ -66,7 +66,9 @@ public partial class StudentExamResultsPage : UserControl
                 $"✖ Lỗi/Lệch: {s.ErrorOrMismatchCount}  ·  ⏳ Chưa có: {s.MissingBothFilesCount}";
 
             TabUnmatchedRadio.Content = $"📌 Dòng Excel ngoài khóa / Lệch ({s.UnmatchedExcelRowsCount})";
-            WriteResultsBtn.Content = $"💾 Ghi Kết quả vào Database ({s.SelectedToWriteCount} HV)";
+            WriteResultsBtn.Content = _shell.IsBrowseOnlyMode
+                ? "🔒 Đang ở Chế độ Dò (Chỉ xem)"
+                : $"💾 Ghi Kết quả vào Database ({s.SelectedToWriteCount} HV)";
 
             ImportScoresBtn.IsEnabled = idle && canLoad && hasCourse;
             ImportDatBtn.IsEnabled = idle && canLoad && hasCourse;
@@ -75,6 +77,9 @@ public partial class StudentExamResultsPage : UserControl
             ExportReportBtn.IsEnabled = idle && s.TotalCourseStudents > 0;
             SelectAllValidBtn.IsEnabled = idle && s.ValidBothFilesCount > 0;
             UnselectAllBtn.IsEnabled = idle && s.SelectedToWriteCount > 0;
+            WriteResultsBtn.ToolTip = _shell.IsBrowseOnlyMode
+                ? "Đang ở Chế độ Dò (Chỉ xem). Nhấn giữ nút 'Chế độ Dò' 1 giây ở thanh bên trái để mở khóa lưu kết quả."
+                : "Lưu kết quả đào tạo vào database.";
             WriteResultsBtn.IsEnabled = idle && Vm.CanWrite && _shell.CanWriteStudentExamResults;
 
             UpdateSelectedRowSummary();
@@ -273,6 +278,11 @@ public partial class StudentExamResultsPage : UserControl
     private async void WriteResults_Click(object sender, RoutedEventArgs e)
     {
         PreviewGrid.CommitEdit(DataGridEditingUnit.Row, true);
+        if (_shell.IsBrowseOnlyMode)
+        {
+            _shell.RequestMessage("Phần mềm đang ở Chế độ Dò (Chỉ xem). Hãy nhấn giữ nút 'Chế độ Dò' 1 giây ở thanh bên trái để mở khóa ghi điểm.");
+            return;
+        }
         if (_shell.SelectedCourse is not Course course) return;
 
         if (!Vm.TryBuildCommonParameters(out var commonParams, out var paramErr) || commonParams is null)

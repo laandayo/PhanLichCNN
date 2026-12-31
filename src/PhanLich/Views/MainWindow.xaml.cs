@@ -1,6 +1,8 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Shapes;
 using System.Windows.Threading;
 using Microsoft.Data.SqlClient;
 using PhanLich.Database;
@@ -17,6 +19,11 @@ public partial class MainWindow : Window
     private readonly AppShellController _shell = new();
     private readonly SystemClockDriftService _clockService = new();
     private readonly DispatcherTimer _clockWatchTimer;
+    private readonly DispatcherTimer _browseHoldTimer;
+    private DateTime _browseHoldStartedUtc;
+    private bool _isHoldingBrowseButton;
+    private bool _browseHoldCompletedThisPress;
+    private const double BrowseHoldDurationMs = 1000.0;
     private ClockDriftSnapshot? _latestClockSnapshot;
     private int _clockTicksSinceNetworkSync;
     private bool _checkingClockNetwork;
@@ -69,12 +76,113 @@ public partial class MainWindow : Window
         RefreshShellChrome();
 
         _clockWatchTimer = new DispatcherTimer(TimeSpan.FromSeconds(5), DispatcherPriority.Background, OnClockWatchTick, Dispatcher);
+        _browseHoldTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(25), DispatcherPriority.Input, OnBrowseHoldTick, Dispatcher);
         Loaded += async (_, _) =>
         {
             _clockWatchTimer.Start();
+            if (_shell.LastSuccessfulSettings is null && _shell.HasSavedMainConnection)
+            {
+                var connected = await _shell.TryAutoConnectOnStartupAsync();
+                if (connected)
+                    NavigateToPage(AppPageId.Overview);
+            }
             await RefreshClockDriftFromNetworkAsync();
         };
-        Closed += (_, _) => _clockWatchTimer.Stop();
+        Closed += (_, _) =>
+        {
+            _clockWatchTimer.Stop();
+            _browseHoldTimer.Stop();
+        };
+    }
+
+    private void BrowseModeHoldCard_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        _isHoldingBrowseButton = true;
+        _browseHoldCompletedThisPress = false;
+        _browseHoldStartedUtc = DateTime.UtcNow;
+        BrowseHoldProgressFill.Width = 0;
+        BrowseModeHoldCard.CaptureMouse();
+        _browseHoldTimer.Start();
+        e.Handled = true;
+    }
+
+    private void BrowseModeHoldCard_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        CancelBrowseHoldIfIncomplete();
+        e.Handled = true;
+    }
+
+    private void BrowseModeHoldCard_LostMouseCapture(object sender, MouseEventArgs e)
+    {
+        CancelBrowseHoldIfIncomplete();
+    }
+
+    private void OnBrowseHoldTick(object? sender, EventArgs e)
+    {
+        if (!_isHoldingBrowseButton)
+        {
+            _browseHoldTimer.Stop();
+            BrowseHoldProgressFill.Width = 0;
+            return;
+        }
+
+        var elapsedMs = (DateTime.UtcNow - _browseHoldStartedUtc).TotalMilliseconds;
+        var ratio = Math.Clamp(elapsedMs / BrowseHoldDurationMs, 0.0, 1.0);
+        BrowseHoldProgressFill.Width = Math.Max(0, BrowseModeHoldCard.ActualWidth * ratio);
+        if (!_shell.Settings.IsSidebarCollapsed)
+            BrowseModeHintText.Text = $"Đang giữ… {(int)(ratio * 100)}%";
+
+        if (ratio >= 1.0)
+        {
+            _browseHoldCompletedThisPress = true;
+            _isHoldingBrowseButton = false;
+            _browseHoldTimer.Stop();
+            BrowseHoldProgressFill.Width = 0;
+            if (BrowseModeHoldCard.IsMouseCaptured)
+                BrowseModeHoldCard.ReleaseMouseCapture();
+            _shell.ToggleBrowseOnlyMode();
+        }
+    }
+
+    private void CancelBrowseHoldIfIncomplete()
+    {
+        var wasIncomplete = _isHoldingBrowseButton && !_browseHoldCompletedThisPress;
+        _isHoldingBrowseButton = false;
+        _browseHoldCompletedThisPress = false;
+        _browseHoldTimer.Stop();
+        BrowseHoldProgressFill.Width = 0;
+        if (BrowseModeHoldCard.IsMouseCaptured)
+            BrowseModeHoldCard.ReleaseMouseCapture();
+
+        if (wasIncomplete)
+        {
+            RefreshBrowseModeCard();
+            _shell.SetFooter("Nhấn và GIỮ nút 'Chế độ Dò' khoảng 1 giây để chuyển đổi giữa Chế độ Dò (Chỉ xem) và Chế độ Thường.");
+        }
+    }
+
+    private void RefreshBrowseModeCard()
+    {
+        if (_shell.IsBrowseOnlyMode)
+        {
+            BrowseModeIconPath.Data = (Geometry)FindResource("IconBrowseEyeGeometry");
+            BrowseModeIconPath.SetResourceReference(Shape.StrokeProperty, "AccentBrush");
+            BrowseModeTitleText.Text = "Chế độ Dò (Chỉ xem)";
+            BrowseModeTitleText.SetResourceReference(TextBlock.ForegroundProperty, "AccentBrush");
+            BrowseModeHintText.Text = "Nhấn giữ 1 giây để mở khóa ghi";
+            BrowseModeHoldCard.SetResourceReference(Border.BorderBrushProperty, "AccentBrush");
+            BrowseModeHoldCard.ToolTip = "Đang ở Chế độ Dò (Chỉ xem & tra cứu dữ liệu).\nNhấn giữ nút này khoảng 1 giây để chuyển sang Chế độ Thường.";
+        }
+        else
+        {
+            BrowseModeIconPath.Data = (Geometry)FindResource("IconEditUnlockGeometry");
+            BrowseModeIconPath.SetResourceReference(Shape.StrokeProperty, "TextSecondaryBrush");
+            BrowseModeTitleText.Text = "Chế độ Thường (Ghi)";
+            BrowseModeTitleText.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimaryBrush");
+            BrowseModeHintText.Text = "Nhấn giữ 1 giây để bật Chế độ Dò";
+            BrowseModeHoldCard.SetResourceReference(Border.BorderBrushProperty, "BorderSubtleBrush");
+            BrowseModeHoldCard.ToolTip = "Đang ở Chế độ Thường (Cho phép lưu/cập nhật DB).\nNhấn giữ nút này khoảng 1 giây để quay về Chế độ Dò.";
+        }
     }
 
     private async void OnClockWatchTick(object? sender, EventArgs e)
@@ -186,6 +294,11 @@ public partial class MainWindow : Window
         {
             radio.SetResourceReference(StyleProperty, navStyleKey);
         }
+
+        BrowseModeTitleText.Visibility = vis;
+        BrowseModeHintText.Visibility = vis;
+        BrowseModeIconHost.Margin = collapsed ? new Thickness(0) : new Thickness(0, 0, 7, 0);
+        BrowseModeHeaderRow.HorizontalAlignment = collapsed ? HorizontalAlignment.Center : HorizontalAlignment.Left;
 
         SidebarConnTitle.Visibility = vis;
         SidebarConnDetail.Visibility = vis;
@@ -310,14 +423,23 @@ public partial class MainWindow : Window
                 ShellProgressPercentText.Text = string.Empty;
             }
 
-            if (_shell.CanWriteVehicleSchedules && _shell.CanWriteTeacherWorkSchedules)
+            RefreshBrowseModeCard();
+
+            if (_shell.CanEnterScheduling && _shell.IsBrowseOnlyMode)
+            {
+                ConnDot.SetResourceReference(Border.BackgroundProperty, "AccentBrush");
+                SidebarConnTitle.Text = "Đã kết nối · Chế độ Dò";
+                SidebarConnDetail.Text = _shell.ConnectionBanner;
+                SidebarConnCard.ToolTip = $"Đã kết nối (Chế độ Dò - Chỉ xem) · {_shell.ConnectionBanner}";
+            }
+            else if (_shell.RawCanWriteVehicleSchedules && _shell.RawCanWriteTeacherWorkSchedules)
             {
                 ConnDot.SetResourceReference(Border.BackgroundProperty, "SuccessBrush");
                 SidebarConnTitle.Text = "Đã kết nối (Đủ quyền)";
                 SidebarConnDetail.Text = _shell.ConnectionBanner;
                 SidebarConnCard.ToolTip = $"Đã kết nối (Đủ quyền) · {_shell.ConnectionBanner}";
             }
-            else if (_shell.CanWriteVehicleSchedules)
+            else if (_shell.RawCanWriteVehicleSchedules)
             {
                 ConnDot.SetResourceReference(Border.BackgroundProperty, "SuccessBrush");
                 SidebarConnTitle.Text = "Đã kết nối (Quyền Lịch Xe)";

@@ -90,6 +90,9 @@ public partial class BatchSchedulePage : UserControl
             ExportBtn.IsEnabled = idle && canEnter;
             ValidateBtn.IsEnabled = idle && canEnter && hasRows;
             WriteBtn.IsEnabled = idle && _shell.Workspace.CanWrite && _shell.CanWriteVehicleSchedules;
+            WriteBtn.ToolTip = _shell.IsBrowseOnlyMode
+                ? "Đang ở Chế độ Dò (Chỉ xem). Nhấn giữ nút 'Chế độ Dò' 1 giây ở thanh bên trái để mở khóa ghi dữ liệu."
+                : "Ghi toàn bộ lịch sử dụng xe hợp lệ vào database.";
             DeleteRowsBtn.IsEnabled = idle && hasRows;
             ClearAllBtn.IsEnabled = idle && hasRows;
         }
@@ -263,6 +266,11 @@ public partial class BatchSchedulePage : UserControl
     private async void Write_Click(object sender, RoutedEventArgs e)
     {
         ScheduleGrid.CommitEdit(DataGridEditingUnit.Row, true);
+        if (_shell.IsBrowseOnlyMode)
+        {
+            _shell.RequestMessage("Phần mềm đang ở Chế độ Dò (Chỉ xem). Hãy nhấn giữ nút 'Chế độ Dò' 1 giây ở thanh bên trái để mở khóa ghi lịch.");
+            return;
+        }
         if (!_shell.Workspace.CanWrite || !_shell.CanWriteVehicleSchedules) return;
 
         SqlConnectionSettings settings;

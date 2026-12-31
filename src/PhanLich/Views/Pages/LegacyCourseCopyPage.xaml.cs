@@ -90,8 +90,11 @@ public partial class LegacyCourseCopyPage : UserControl
             SaveConfigBtn.IsEnabled = idle;
             ReloadCoursesBtn.IsEnabled = idle && hasConn;
             CheckPreflightBtn.IsEnabled = idle && hasConn && Vm.SelectedCourse is not null;
-            StartCopyBtn.IsEnabled = idle && hasConn && Vm.SelectedCourse is not null &&
+            StartCopyBtn.IsEnabled = idle && !_shell.IsBrowseOnlyMode && hasConn && Vm.SelectedCourse is not null &&
                                      Vm.PreflightReport?.HasHardDifferentPersonConflicts != true;
+            StartCopyBtn.ToolTip = _shell.IsBrowseOnlyMode
+                ? "Đang ở Chế độ Dò (Chỉ xem). Nhấn giữ nút 'Chế độ Dò' 1 giây ở thanh bên trái để mở khóa copy sang DB cũ."
+                : "Bắt đầu copy khóa học từ DB mới sang DB cũ.";
 
             SourceDbBox.ItemsSource = Vm.AvailableDatabases;
             TargetDbBox.ItemsSource = Vm.AvailableDatabases;
@@ -333,6 +336,11 @@ public partial class LegacyCourseCopyPage : UserControl
 
     private async void StartCopy_Click(object sender, RoutedEventArgs e)
     {
+        if (_shell.IsBrowseOnlyMode)
+        {
+            _shell.RequestMessage("Phần mềm đang ở Chế độ Dò (Chỉ xem). Hãy nhấn giữ nút 'Chế độ Dò' 1 giây ở thanh bên trái để mở khóa chức năng Copy Khóa Mới → Cũ.");
+            return;
+        }
         if (Vm.SelectedCourse is null) return;
 
         SyncFieldsToVm();

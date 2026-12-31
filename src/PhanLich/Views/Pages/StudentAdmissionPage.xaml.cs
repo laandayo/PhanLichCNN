@@ -147,9 +147,14 @@ public partial class StudentAdmissionPage : UserControl
                 ? $"👥 Đã có trong Khóa ({exAudit.TotalStudents} · ⚠ {exAudit.AnyIssueCount})"
                 : $"👥 Đã có trong Khóa ({exAudit.TotalStudents})";
 
-            WriteAdmissionsBtn.Content = canWrite
-                ? $"💾 Xác nhận Nhập vào Khóa học ({sum.SelectedCount} HV)"
-                : "🔒 Chưa xác nhận SP Thu nhận Hồ sơ";
+            WriteAdmissionsBtn.Content = _shell.IsBrowseOnlyMode
+                ? "🔒 Đang ở Chế độ Dò (Giữ 1s để mở khóa nhập)"
+                : (canWrite
+                    ? $"💾 Xác nhận Nhập vào Khóa học ({sum.SelectedCount} HV)"
+                    : "🔒 Chưa xác nhận SP Thu nhận Hồ sơ");
+            WriteAdmissionsBtn.ToolTip = _shell.IsBrowseOnlyMode
+                ? "Đang ở Chế độ Dò (Chỉ xem). Nhấn giữ nút 'Chế độ Dò' 1 giây ở thanh bên trái để mở khóa nhập hồ sơ."
+                : "Nhập các hồ sơ đã chọn vào khóa học.";
             WriteAdmissionsBtn.IsEnabled = isIdle && canWrite && _shell.SelectedCourse is not null && sum.SelectedCount > 0;
 
             ApplyGridFilters();
@@ -640,6 +645,11 @@ public partial class StudentAdmissionPage : UserControl
     private async void WriteAdmissions_Click(object sender, RoutedEventArgs e)
     {
         PreviewGrid.CommitEdit(DataGridEditingUnit.Row, true);
+        if (_shell.IsBrowseOnlyMode)
+        {
+            _shell.RequestMessage("Phần mềm đang ở Chế độ Dò (Chỉ xem). Hãy nhấn giữ nút 'Chế độ Dò' 1 giây ở thanh bên trái để mở khóa nhập hồ sơ.");
+            return;
+        }
         Vm.DefaultNgayCapText = DefaultNgayCapBox.Text;
         Vm.SelectedHangGPLX = HangGplxBox.Text;
         Vm.SelectedHangDaoTao = HangDaoTaoBox.Text;

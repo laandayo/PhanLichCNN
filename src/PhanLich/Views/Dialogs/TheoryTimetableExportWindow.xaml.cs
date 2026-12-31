@@ -17,6 +17,7 @@ public partial class TheoryTimetableExportWindow : Window
     private readonly ObservableCollection<SkippedHolidayItem> _skippedHolidays = [];
     private readonly ObservableCollection<TheoryTimetablePreviewRow> _previewRows = [];
     private readonly List<string> _teacherNames = [];
+    private TheoryTimetablePageSetup _pageSetup = new();
     private bool _syncingUi;
 
     public TheoryTimetableExportWindow(AppShellController shell)
@@ -24,7 +25,6 @@ public partial class TheoryTimetableExportWindow : Window
         InitializeComponent();
         _shell = shell;
 
-        SessionCol.ItemsSource = new[] { "Sáng", "Chiều", "Tối" };
         SkippedHolidaysList.ItemsSource = _skippedHolidays;
         PreviewGrid.ItemsSource = _previewRows;
         AppendCourseBox.ItemsSource = _shell.AllCourses;
@@ -343,7 +343,7 @@ public partial class TheoryTimetableExportWindow : Window
             _skippedHolidays.Add(item);
     }
 
-    private string? DoExportToWord()
+    private TheoryTimetableExportOptions? BuildCurrentOptions()
     {
         PreviewGrid.CommitEdit(DataGridEditingUnit.Row, true);
         SyncPerSubjectTeachersToRows();
@@ -351,9 +351,26 @@ public partial class TheoryTimetableExportWindow : Window
         var dated = _previewRows.Where(r => !r.IsStaticExamRow && r.Date is not null).ToList();
         if (dated.Count == 0)
         {
-            MessageBox.Show(this, "Chưa có dữ liệu lịch để xuất. Hãy kiểm tra lại Ngày bắt đầu và Các thứ học.", "Thông báo", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(this, "Chưa có dữ liệu lịch để xuất / in. Hãy kiểm tra lại Ngày bắt đầu và Các thứ học.", "Thông báo", MessageBoxButton.OK, MessageBoxImage.Warning);
             return null;
         }
+
+        var startDate = dated.Min(r => r.Date!.Value);
+        var endDate = dated.Max(r => r.Date!.Value);
+        return new TheoryTimetableExportOptions(
+            HangClassesText: HangClassesBox.Text ?? string.Empty,
+            TeacherBySubject: BuildTeacherMap(),
+            Rows: _previewRows.ToList(),
+            AppliedStartDate: startDate,
+            AppliedEndDate: endDate,
+            PageSetup: _pageSetup.Clone());
+    }
+
+    private string? DoExportToWord()
+    {
+        var options = BuildCurrentOptions();
+        if (options is null)
+            return null;
 
         var defaultName = $"TKB_LyThuyet_{DateTime.Now:ddMMyyyy_HHmm}.docx";
         var dlg = new SaveFileDialog
@@ -364,15 +381,6 @@ public partial class TheoryTimetableExportWindow : Window
         };
         if (dlg.ShowDialog(this) != true)
             return null;
-
-        var startDate = dated.Min(r => r.Date!.Value);
-        var endDate = dated.Max(r => r.Date!.Value);
-        var options = new TheoryTimetableExportOptions(
-            HangClassesText: HangClassesBox.Text ?? string.Empty,
-            TeacherBySubject: BuildTeacherMap(),
-            Rows: _previewRows.ToList(),
-            AppliedStartDate: startDate,
-            AppliedEndDate: endDate);
 
         TheoryTimetableWordService.ExportToFile(dlg.FileName, options);
         return dlg.FileName;
@@ -387,7 +395,7 @@ public partial class TheoryTimetableExportWindow : Window
 
             var ask = MessageBox.Show(
                 this,
-                $"Đã xuất file Word thành công:\n{path}\n\nBạn có muốn mở file ngay bằng Microsoft Word không?",
+                $"Đã xuất file Word thành công (đã căn giữa ngang trang):\n{path}\n\nBạn có muốn mở file ngay bằng Microsoft Word không?",
                 "Xuất TKB Word thành công",
                 MessageBoxButton.YesNo,
                 MessageBoxImage.Information);
@@ -400,30 +408,23 @@ public partial class TheoryTimetableExportWindow : Window
         }
     }
 
-    private void ExportAndPrint_Click(object sender, RoutedEventArgs e)
+    private void OpenPrintPreview_Click(object sender, RoutedEventArgs e)
     {
         try
         {
-            var path = DoExportToWord();
-            if (path is null) return;
+            var options = BuildCurrentOptions();
+            if (options is null) return;
 
-            try
+            var previewDlg = new TheoryTimetablePrintPreviewWindow(options)
             {
-                Process.Start(new ProcessStartInfo
-                {
-                    FileName = path,
-                    Verb = "print",
-                    UseShellExecute = true
-                });
-            }
-            catch
-            {
-                OpenFileSafely(path);
-            }
+                Owner = this
+            };
+            previewDlg.ShowDialog();
+            _pageSetup = previewDlg.CurrentPageSetup.Clone();
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, $"Xuất / In file Word thất bại:\n{ex.Message}", "Lỗi in Word", MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show(this, $"Không mở được bản xem trước in:\n{ex.Message}", "Lỗi xem trước in", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 

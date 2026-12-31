@@ -3,6 +3,7 @@ using System.IO.Compression;
 using System.Xml.Linq;
 using PhanLich.Models;
 using PhanLich.Services;
+using PhanLich.ViewModels;
 using Xunit;
 
 namespace PhanLich.Tests;
@@ -131,5 +132,97 @@ public sealed class TheoryTimetableWordTests
         var row39Cells = trs[39].Elements(w + "tc").ToList();
         Assert.Equal("Bố trí kế hoạch sau", string.Concat(row39Cells[3].Descendants(w + "t").Select(t => t.Value)));
         Assert.Equal("2 tiết", string.Concat(row39Cells[4].Descendants(w + "t").Select(t => t.Value)).Trim());
+    }
+
+    [Fact]
+    public void GenerateWordBytes_EnforcesHorizontalCenteringAndPageSetup()
+    {
+        var templateCandidates = new[]
+        {
+            Path.Combine(AppContext.BaseDirectory, "assets", "tkb_template.docx"),
+            Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "assets", "tkb_template.docx"))
+        };
+        var templatePath = templateCandidates.FirstOrDefault(File.Exists);
+        Assert.NotNull(templatePath);
+
+        var startDate = new DateTime(2027, 1, 4);
+        var weekdays = new HashSet<DayOfWeek>
+        {
+            DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday, DayOfWeek.Friday
+        };
+        var teachers = new Dictionary<int, string> { [1] = "GV Test" };
+        var rows = TheoryTimetableWordService.BuildScheduleRows(startDate, weekdays, new HashSet<DateTime>(), teachers);
+        var endDate = rows.Where(r => !r.IsStaticExamRow && r.Date is not null).Max(r => r.Date!.Value);
+
+        var pageSetup = new TheoryTimetablePageSetup
+        {
+            MarginLeftCm = 1.6,
+            MarginRightCm = 2.4,
+            TableWidthPercent = 95.0,
+            HorizontalCenter = true
+        };
+
+        using var tplStream = File.OpenRead(templatePath!);
+        var outputBytes = TheoryTimetableWordService.GenerateWordBytes(
+            new TheoryTimetableExportOptions("B01K100", teachers, rows, startDate, endDate, pageSetup),
+            tplStream);
+
+        using var outMs = new MemoryStream(outputBytes);
+        using var zip = new ZipArchive(outMs, ZipArchiveMode.Read);
+        var entry = zip.GetEntry("word/document.xml");
+        Assert.NotNull(entry);
+
+        XNamespace w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+        using var reader = entry!.Open();
+        var doc = XDocument.Load(reader);
+        var body = doc.Root!.Element(w + "body")!;
+        var ps = body.Elements(w + "p").ToList();
+
+        // Title paragraphs 4..7 must have zero indents and center justification
+        for (var i = 4; i <= 7; i++)
+        {
+            var pPr = ps[i].Element(w + "pPr")!;
+            Assert.Equal("center", pPr.Element(w + "jc")?.Attribute(w + "val")?.Value);
+            Assert.Equal("0", pPr.Element(w + "ind")?.Attribute(w + "left")?.Value);
+            Assert.Equal("0", pPr.Element(w + "ind")?.Attribute(w + "right")?.Value);
+        }
+
+        // Table must be horizontally centered and fit strictly inside printable page width
+        var tbl = body.Elements(w + "tbl").First();
+        var tblPr = tbl.Element(w + "tblPr")!;
+        Assert.Equal("center", tblPr.Element(w + "jc")?.Attribute(w + "val")?.Value);
+
+        var sectPr = body.Element(w + "sectPr")!;
+        var pageW = int.Parse(sectPr.Element(w + "pgSz")!.Attribute(w + "w")!.Value);
+        var leftMar = int.Parse(sectPr.Element(w + "pgMar")!.Attribute(w + "left")!.Value);
+        var rightMar = int.Parse(sectPr.Element(w + "pgMar")!.Attribute(w + "right")!.Value);
+        Assert.Equal(leftMar, rightMar); // Symmetric margins when HorizontalCenter = true
+        Assert.Equal(1134, leftMar); // Avg(1.6, 2.4) = 2.0 cm = 1134 twips
+
+        var tblW = int.Parse(tblPr.Element(w + "tblW")!.Attribute(w + "w")!.Value);
+        var gridSum = tbl.Element(w + "tblGrid")!.Elements(w + "gridCol")
+            .Sum(c => int.Parse(c.Attribute(w + "w")!.Value));
+        Assert.Equal(tblW, gridSum);
+        Assert.True(tblW <= pageW - leftMar - rightMar);
+    }
+
+    [Fact]
+    public void AppShellController_DefaultsToBrowseOnlyModeAndLocksAllWrites()
+    {
+        var shell = new AppShellController();
+        Assert.True(shell.IsBrowseOnlyMode);
+        Assert.False(shell.CanWriteCourseMemberships);
+        Assert.False(shell.CanWriteVehicleSchedules);
+        Assert.False(shell.CanWriteTeacherWorkSchedules);
+        Assert.False(shell.CanWriteStudentExamResults);
+        Assert.False(shell.CanWriteStudentAdmissions);
+        Assert.Throws<InvalidOperationException>(() => shell.EnsureEditableMode("ghi thử"));
+
+        shell.ToggleBrowseOnlyMode();
+        Assert.False(shell.IsBrowseOnlyMode);
+        shell.EnsureEditableMode("ghi thử"); // Should not throw in Normal Mode
+
+        shell.ToggleBrowseOnlyMode();
+        Assert.True(shell.IsBrowseOnlyMode);
     }
 }

@@ -47,7 +47,12 @@
                    TextChanged="HeaderField_Changed"/>
           <ComboBox Grid.Column="2" x:Name="AppendCourseBox" DisplayMemberPath="TenKH" Margin="0,0,6,0"
                     ToolTip="Chọn nhanh khóa học từ DB để ghép thêm vào dòng HẠNG"/>
-          <Button Grid.Column="3" Content="➕ Ghép thêm lớp" Padding="10,4" Click="AppendCourse_Click"/>
+          <Button Grid.Column="3" Padding="10,5" Click="AppendCourse_Click">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+              <Path Style="{StaticResource ActionVectorIconStyle}" Data="{StaticResource IconPlusSmallGeometry}" Margin="0,0,5,0"/>
+              <TextBlock Style="{StaticResource ButtonTextStyle}" Text="Ghép thêm lớp"/>
+            </StackPanel>
+          </Button>
         </Grid>
 
         <!-- Main Teacher (from DB) &amp; Start Date -->
@@ -123,9 +128,24 @@
               <DatePicker x:Name="HolidayFromPicker" Width="130" Margin="0,0,6,0"/>
               <TextBlock Text="→" VerticalAlignment="Center" Margin="0,0,6,0"/>
               <DatePicker x:Name="HolidayToPicker" Width="130" Margin="0,0,8,0"/>
-              <Button Content="➕ Thêm ngày / đợt nghỉ" Padding="8,3" Margin="0,0,6,0" Click="AddHolidayRange_Click"/>
-              <Button Content="🎆 Gợi ý lễ dương lịch" Padding="8,3" Margin="0,0,6,0" Click="SuggestHolidays_Click"/>
-              <Button Content="🧹 Xóa hết" Padding="8,3" Click="ClearHolidays_Click"/>
+              <Button Padding="9,4" Margin="0,0,6,0" Click="AddHolidayRange_Click">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                  <Path Style="{StaticResource ActionVectorIconStyle}" Width="13" Height="13" Data="{StaticResource IconPlusSmallGeometry}" Margin="0,0,5,0"/>
+                  <TextBlock Style="{StaticResource ButtonTextStyle}" Text="Thêm ngày / đợt nghỉ"/>
+                </StackPanel>
+              </Button>
+              <Button Padding="9,4" Margin="0,0,6,0" Click="SuggestHolidays_Click">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                  <Path Style="{StaticResource ActionVectorIconStyle}" Width="14" Height="14" Data="{StaticResource IconSparkleCalendarGeometry}" Margin="0,0,5,0"/>
+                  <TextBlock Style="{StaticResource ButtonTextStyle}" Text="Gợi ý lễ dương lịch"/>
+                </StackPanel>
+              </Button>
+              <Button Padding="9,4" Click="ClearHolidays_Click">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                  <Path Style="{StaticResource ActionVectorIconStyle}" Width="13" Height="13" Data="{StaticResource IconTrashSmallGeometry}" Margin="0,0,5,0"/>
+                  <TextBlock Style="{StaticResource ButtonTextStyle}" Text="Xóa hết"/>
+                </StackPanel>
+              </Button>
             </WrapPanel>
 
             <ItemsControl x:Name="SkippedHolidaysList" Margin="0,6,0,0">
@@ -140,12 +160,17 @@
                           BorderBrush="{DynamicResource WarningBrush}"
                           BorderThickness="1"
                           CornerRadius="5"
-                          Padding="6,2"
+                          Padding="7,2"
                           Margin="0,2,6,2">
-                    <StackPanel Orientation="Horizontal">
-                      <TextBlock Text="{Binding DisplayLabel}" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,4,0"/>
-                      <Button Content="✕" FontSize="10" Padding="3,0" Background="Transparent" BorderThickness="0"
-                              Tag="{Binding}" Click="RemoveHoliday_Click"/>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                      <TextBlock Text="{Binding DisplayLabel}" Foreground="{DynamicResource WarningTextBrush}" FontWeight="Medium" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,5,0"/>
+                      <Button Width="16" Height="16" Padding="0" Margin="0" Background="Transparent" BorderThickness="0"
+                              Foreground="{DynamicResource WarningTextBrush}"
+                              ToolTip="Bỏ ngày nghỉ này"
+                              Tag="{Binding}" Click="RemoveHoliday_Click">
+                        <Path Width="9" Height="9" Stretch="Uniform" Data="{StaticResource IconCloseSmallGeometry}"
+                              Stroke="{DynamicResource WarningTextBrush}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                      </Button>
                     </StackPanel>
                   </Border>
                 </DataTemplate>
@@ -174,7 +199,17 @@
           <DataGridTextColumn Header="TT" Binding="{Binding SubjectNumberDisplay}" IsReadOnly="True" Width="42"/>
           <DataGridTextColumn Header="Môn học" Binding="{Binding SubjectNameDisplay}" ElementStyle="{StaticResource WrapGridCellTextStyle}" IsReadOnly="True" Width="235"/>
           <DataGridTextColumn Header="Họ và tên giáo viên" Binding="{Binding TeacherNameDisplay}" IsReadOnly="True" Width="155"/>
-          <DataGridComboBoxColumn x:Name="SessionCol" Header="Buổi ✎" SelectedItemBinding="{Binding Session, UpdateSourceTrigger=PropertyChanged}" Width="78"/>
+          <DataGridTemplateColumn Header="Buổi ✎" Width="96">
+            <DataGridTemplateColumn.CellTemplate>
+              <DataTemplate>
+                <ComboBox ItemsSource="{Binding SessionOptions}"
+                          SelectedItem="{Binding Session, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                          IsEnabled="{Binding IsEditableRow}"
+                          Padding="7,2"
+                          Margin="0"/>
+              </DataTemplate>
+            </DataGridTemplateColumn.CellTemplate>
+          </DataGridTemplateColumn>
           <DataGridTextColumn Header="Ngày (dd/MM/yyyy) ✎" Binding="{Binding DateInput, UpdateSourceTrigger=LostFocus}" Width="125"/>
           <DataGridTextColumn Header="Cột Ngày tháng (Word)" Binding="{Binding FormattedDateColumn}" IsReadOnly="True" Width="175"/>
           <DataGridTextColumn Header="Số giờ (giữ mẫu)" Binding="{Binding DurationText}" IsReadOnly="True" Width="115"/>
@@ -186,8 +221,19 @@
     <DockPanel Grid.Row="3" Margin="0,10,0,0">
       <TextBlock x:Name="TeacherSourceText" Text="Đang nạp danh sách giáo viên từ database…" FontSize="11.5" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center"/>
       <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-        <Button Content="🖨️ Xuất &amp; In ngay" Padding="12,7" Margin="0,0,8,0" Click="ExportAndPrint_Click"/>
-        <Button Style="{StaticResource PrimaryButtonStyle}" Content="📥 Xuất file Word (.docx)" Padding="14,7" Margin="0,0,8,0" Click="ExportWord_Click"/>
+        <Button Padding="12,7" Margin="0,0,8,0" Click="OpenPrintPreview_Click"
+                ToolTip="Mở bảng xem trước bản in (chỉnh lề, kích cỡ bảng, căn giữa ngang trang và in trực tiếp)">
+          <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+            <Path Style="{StaticResource ActionVectorIconStyle}" Data="{StaticResource IconPrinterGeometry}" Margin="0,0,6,0"/>
+            <TextBlock Style="{StaticResource ButtonTextStyle}" Text="Xem trước &amp; In..."/>
+          </StackPanel>
+        </Button>
+        <Button Style="{StaticResource PrimaryButtonStyle}" Padding="14,7" Margin="0,0,8,0" Click="ExportWord_Click">
+          <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+            <Path Style="{StaticResource ActionVectorIconStyle}" Data="{StaticResource IconDownloadFileGeometry}" Margin="0,0,6,0"/>
+            <TextBlock Style="{StaticResource ButtonTextStyle}" Text="Xuất file Word (.docx)"/>
+          </StackPanel>
+        </Button>
         <Button Content="Đóng" Padding="12,7" Click="Close_Click"/>
       </StackPanel>
     </DockPanel>
