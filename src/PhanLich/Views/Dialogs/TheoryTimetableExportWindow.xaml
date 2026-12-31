@@ -2,10 +2,10 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Xuất / In Thời khóa biểu Lý thuyết (Word .docx)"
-        Width="1040"
-        Height="740"
-        MinWidth="860"
-        MinHeight="600"
+        Width="1060"
+        Height="800"
+        MinWidth="880"
+        MinHeight="650"
         WindowStartupLocation="CenterOwner"
         Background="{DynamicResource AppBackgroundBrush}"
         Foreground="{DynamicResource TextPrimaryBrush}">
@@ -179,15 +179,78 @@
           </StackPanel>
         </Border>
 
-        <TextBlock x:Name="PreviewSummaryText"
-                   Text="Thời gian áp dụng: —"
-                   FontWeight="SemiBold"
-                   Foreground="{DynamicResource AccentBrush}"
-                   Margin="2,2,2,0"/>
+        <!-- Custom One-Off Teaching Dates / Sessions (Multiple allowed, auto-sorted per subject) -->
+        <Border Style="{StaticResource SubtlePanelStyle}" Padding="8,6" Margin="0,2,0,4">
+          <StackPanel>
+            <WrapPanel VerticalAlignment="Center">
+              <TextBlock Text="Thêm buổi học lẻ / tùy chọn:" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,8,0"/>
+              <DatePicker x:Name="CustomSlotDatePicker" Width="128" Margin="0,0,6,0" ToolTip="Chọn 1 ngày học bắt buộc / bổ sung (không lặp lại tuần sau)"/>
+              <ComboBox x:Name="CustomSlotSessionBox" Width="86" Margin="0,0,6,0" ToolTip="Chọn buổi học"/>
+              <ComboBox x:Name="CustomSlotSubjectBox" Width="220" DisplayMemberPath="DisplayLabel" Margin="0,0,6,0" ToolTip="Chọn môn học cần chèn buổi này"/>
+              <ComboBox x:Name="CustomSlotDurationBox" Width="116" IsEditable="True" Margin="0,0,6,0" ToolTip="Nhập hoặc chọn số giờ / tiết (VD: 4 tiết, 3 tiết (TH))"/>
+              <Button Padding="9,4" Margin="0,0,6,0" Click="AddCustomSlot_Click" ToolTip="Chèn thêm buổi lẻ vào đúng môn &amp; tự sắp xếp theo thứ tự ngày">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                  <Path Style="{StaticResource ActionVectorIconStyle}" Width="13" Height="13" Data="{StaticResource IconPlusSmallGeometry}" Margin="0,0,5,0"/>
+                  <TextBlock Style="{StaticResource ButtonTextStyle}" Text="Thêm vào môn"/>
+                </StackPanel>
+              </Button>
+              <Button Padding="9,4" Click="ClearCustomSlots_Click" ToolTip="Xóa toàn bộ các buổi lẻ tùy chọn đã thêm">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                  <Path Style="{StaticResource ActionVectorIconStyle}" Width="13" Height="13" Data="{StaticResource IconTrashSmallGeometry}" Margin="0,0,5,0"/>
+                  <TextBlock Style="{StaticResource ButtonTextStyle}" Text="Xóa buổi lẻ"/>
+                </StackPanel>
+              </Button>
+            </WrapPanel>
+
+            <ItemsControl x:Name="CustomSlotsList" Margin="0,6,0,0">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <WrapPanel/>
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Border Background="{DynamicResource SuccessSubtleBrush}"
+                          BorderBrush="{DynamicResource SuccessBrush}"
+                          BorderThickness="1"
+                          CornerRadius="5"
+                          Padding="7,2"
+                          Margin="0,2,6,2">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                      <TextBlock Text="{Binding DisplayLabel}" Foreground="{DynamicResource SuccessTextBrush}" FontWeight="Medium" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,5,0"/>
+                      <Button Width="16" Height="16" Padding="0" Margin="0" Background="Transparent" BorderThickness="0"
+                              Foreground="{DynamicResource SuccessTextBrush}"
+                              ToolTip="Bỏ buổi học tùy chọn này"
+                              Tag="{Binding}" Click="RemoveCustomSlot_Click">
+                        <Path Width="9" Height="9" Stretch="Uniform" Data="{StaticResource IconCloseSmallGeometry}"
+                              Stroke="{DynamicResource SuccessTextBrush}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                      </Button>
+                    </StackPanel>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </Border>
+
+        <DockPanel Margin="2,2,2,0">
+          <Button DockPanel.Dock="Right" Padding="9,3" Margin="8,0,0,0" Click="SortRowsByDate_Click"
+                  ToolTip="Sắp xếp lại các buổi trong từng môn theo đúng thứ tự ngày tăng dần (Sáng → Chiều → Tối)">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+              <Path Style="{StaticResource ActionVectorIconStyle}" Width="13" Height="13" Data="{StaticResource IconSortAscGeometry}" Margin="0,0,5,0"/>
+              <TextBlock Style="{StaticResource ButtonTextStyle}" Text="Sắp xếp theo ngày"/>
+            </StackPanel>
+          </Button>
+          <TextBlock x:Name="PreviewSummaryText"
+                     Text="Thời gian áp dụng: —"
+                     FontWeight="SemiBold"
+                     VerticalAlignment="Center"
+                     Foreground="{DynamicResource AccentBrush}"/>
+        </DockPanel>
       </StackPanel>
     </Border>
 
-    <!-- Row 2: Live 39-row Preview DataGrid -->
+    <!-- Row 2: Live Preview DataGrid -->
     <Border Grid.Row="2" Style="{StaticResource CardBorderStyle}" Padding="8">
       <DataGrid x:Name="PreviewGrid"
                 AutoGenerateColumns="False"
@@ -197,8 +260,8 @@
                 SelectionMode="Single">
         <DataGrid.Columns>
           <DataGridTextColumn Header="TT" Binding="{Binding SubjectNumberDisplay}" IsReadOnly="True" Width="42"/>
-          <DataGridTextColumn Header="Môn học" Binding="{Binding SubjectNameDisplay}" ElementStyle="{StaticResource WrapGridCellTextStyle}" IsReadOnly="True" Width="235"/>
-          <DataGridTextColumn Header="Họ và tên giáo viên" Binding="{Binding TeacherNameDisplay}" IsReadOnly="True" Width="155"/>
+          <DataGridTextColumn Header="Môn học" Binding="{Binding SubjectNameDisplay}" ElementStyle="{StaticResource WrapGridCellTextStyle}" IsReadOnly="True" Width="230"/>
+          <DataGridTextColumn Header="Họ và tên giáo viên" Binding="{Binding TeacherNameDisplay}" IsReadOnly="True" Width="150"/>
           <DataGridTemplateColumn Header="Buổi ✎" Width="96">
             <DataGridTemplateColumn.CellTemplate>
               <DataTemplate>
@@ -211,8 +274,24 @@
             </DataGridTemplateColumn.CellTemplate>
           </DataGridTemplateColumn>
           <DataGridTextColumn Header="Ngày (dd/MM/yyyy) ✎" Binding="{Binding DateInput, UpdateSourceTrigger=LostFocus}" Width="125"/>
-          <DataGridTextColumn Header="Cột Ngày tháng (Word)" Binding="{Binding FormattedDateColumn}" IsReadOnly="True" Width="175"/>
-          <DataGridTextColumn Header="Số giờ (giữ mẫu)" Binding="{Binding DurationText}" IsReadOnly="True" Width="115"/>
+          <DataGridTextColumn Header="Cột Ngày tháng (Word)" Binding="{Binding FormattedDateColumn}" IsReadOnly="True" Width="170"/>
+          <DataGridTextColumn Header="Số giờ ✎" Binding="{Binding DurationText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Width="118"/>
+          <DataGridTemplateColumn Header="" Width="44">
+            <DataGridTemplateColumn.CellTemplate>
+              <DataTemplate>
+                <Button Width="24" Height="22" Padding="0" Margin="0"
+                        Background="Transparent" BorderThickness="0"
+                        HorizontalAlignment="Center" VerticalAlignment="Center"
+                        IsEnabled="{Binding IsEditableRow}"
+                        ToolTip="Xóa buổi học này khỏi bảng"
+                        Tag="{Binding}" Click="DeletePreviewRow_Click">
+                  <Path Width="10" Height="10" Stretch="Uniform" Data="{StaticResource IconCloseSmallGeometry}"
+                        Stroke="{DynamicResource DangerTextBrush}" StrokeThickness="2"
+                        StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                </Button>
+              </DataTemplate>
+            </DataGridTemplateColumn.CellTemplate>
+          </DataGridTemplateColumn>
         </DataGrid.Columns>
       </DataGrid>
     </Border>

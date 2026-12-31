@@ -21,20 +21,68 @@ public sealed record SkippedHolidayItem(DateTime Date, string Note = "")
         (string.IsNullOrWhiteSpace(Note) ? string.Empty : $" ({Note.Trim()})");
 }
 
+public sealed record TheorySubjectChoice(int SubjectNumber, string SubjectName)
+{
+    public string DisplayLabel => $"{SubjectNumber}. {SubjectName}";
+}
+
+public sealed record CustomTeachingSlotItem(
+    Guid Id,
+    DateTime Date,
+    string Session,
+    int SubjectNumber,
+    string SubjectShortName,
+    string DurationText)
+{
+    public string DisplayLabel =>
+        $"Môn {SubjectNumber} · {Session} {TheoryTimetableWordService.FormatVietnameseDayOfWeek(Date.DayOfWeek)}, {Date:dd/MM/yyyy} ({DurationText})";
+}
+
 public sealed class TheoryTimetablePreviewRow : INotifyPropertyChanged
 {
     private string _teacherName = string.Empty;
     private string _session = "Sáng";
     private DateTime? _date;
     private string _dateInput = string.Empty;
+    private bool _isSubjectStartRow;
+    private string _durationText = string.Empty;
 
-    public int TableRowIndex { get; init; }
+    public int TableRowIndex { get; set; }
     public int SubjectNumber { get; init; }
     public string SubjectName { get; init; } = string.Empty;
-    public bool IsSubjectStartRow { get; init; }
     public bool IsStaticExamRow { get; init; }
     public int DayGroupIndex { get; init; }
-    public string DurationText { get; init; } = string.Empty;
+    public bool IsCustomSlot { get; init; }
+    public Guid? CustomSlotId { get; init; }
+
+    public bool IsSubjectStartRow
+    {
+        get => _isSubjectStartRow;
+        set
+        {
+            if (_isSubjectStartRow == value) return;
+            _isSubjectStartRow = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(SubjectNumberDisplay));
+            OnPropertyChanged(nameof(SubjectNameDisplay));
+            OnPropertyChanged(nameof(TeacherNameDisplay));
+        }
+    }
+
+    public string DurationText
+    {
+        get => _durationText;
+        set
+        {
+            var cleaned = value ?? string.Empty;
+            if (_durationText == cleaned) return;
+            _durationText = cleaned;
+            OnPropertyChanged();
+        }
+    }
+
+    public static IReadOnlyList<string> SharedDurationSuggestions { get; } =
+        ["4 tiết", "4 tiết (TH)", "3 tiết (TH)", "2 tiết (TH)", "2 tiết", "3 tiết"];
 
     public string SubjectNumberDisplay =>
         IsSubjectStartRow || IsStaticExamRow ? SubjectNumber.ToString(CultureInfo.InvariantCulture) : string.Empty;

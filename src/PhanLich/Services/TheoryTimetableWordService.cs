@@ -108,11 +108,20 @@ public static class TheoryTimetableWordService
         return list;
     }
 
+    public static int GetSessionSortOrder(string? session) => (session?.Trim().ToLowerInvariant()) switch
+    {
+        "sáng" or "sang" => 0,
+        "chiều" or "chieu" => 1,
+        "tối" or "toi" => 2,
+        _ => 3
+    };
+
     public static List<TheoryTimetablePreviewRow> BuildScheduleRows(
         DateTime startDate,
         IReadOnlySet<DayOfWeek> allowedWeekdays,
         IReadOnlySet<DateTime> skippedDates,
-        IReadOnlyDictionary<int, string> teacherBySubject)
+        IReadOnlyDictionary<int, string> teacherBySubject,
+        IReadOnlyList<CustomTeachingSlotItem>? customSlots = null)
     {
         if (allowedWeekdays.Count == 0)
             throw new InvalidOperationException("Phải chọn ít nhất 1 thứ học trong tuần.");
@@ -133,7 +142,7 @@ public static class TheoryTimetableWordService
         if (teachingDates.Count < RequiredTeachingDays)
             throw new InvalidOperationException("Không tìm đủ 20 ngày học hợp lệ trong phạm vi 4 năm kể từ ngày bắt đầu.");
 
-        var rows = new List<TheoryTimetablePreviewRow>(DefaultSlotTemplates.Count + 1);
+        var rows = new List<TheoryTimetablePreviewRow>(DefaultSlotTemplates.Count + (customSlots?.Count ?? 0) + 1);
         foreach (var slot in DefaultSlotTemplates)
         {
             var teacher = teacherBySubject.TryGetValue(slot.SubjectNumber, out var t) ? t : string.Empty;
@@ -152,7 +161,34 @@ public static class TheoryTimetableWordService
             });
         }
 
-        // Static row 39: Kiểm tra
+        if (customSlots is { Count: > 0 })
+        {
+            foreach (var item in customSlots)
+            {
+                var subjectInfo = Subjects.FirstOrDefault(s => s.SubjectNumber == item.SubjectNumber);
+                if (subjectInfo.SubjectNumber == 0)
+                    continue;
+
+                var teacher = teacherBySubject.TryGetValue(item.SubjectNumber, out var t) ? t : string.Empty;
+                rows.Add(new TheoryTimetablePreviewRow
+                {
+                    TableRowIndex = 0,
+                    SubjectNumber = subjectInfo.SubjectNumber,
+                    SubjectName = subjectInfo.SubjectName,
+                    IsSubjectStartRow = false,
+                    IsStaticExamRow = false,
+                    IsCustomSlot = true,
+                    CustomSlotId = item.Id,
+                    DayGroupIndex = -1,
+                    Session = string.IsNullOrWhiteSpace(item.Session) ? "Sáng" : item.Session.Trim(),
+                    Date = item.Date.Date,
+                    TeacherName = teacher,
+                    DurationText = string.IsNullOrWhiteSpace(item.DurationText) ? "4 tiết" : item.DurationText.Trim()
+                });
+            }
+        }
+
+        // Static row: Kiểm tra
         rows.Add(new TheoryTimetablePreviewRow
         {
             TableRowIndex = 39,
@@ -167,7 +203,55 @@ public static class TheoryTimetableWordService
             DurationText = "2 tiết"
         });
 
-        return rows;
+        return SortAndReindexRows(rows);
+    }
+
+    public static List<TheoryTimetablePreviewRow> SortAndReindexRows(IEnumerable<TheoryTimetablePreviewRow> sourceRows)
+    {
+        var list = sourceRows.ToList();
+        var nonExam = list
+            .Select((row, idx) => (row, idx))
+            .Where(x => !x.row.IsStaticExamRow)
+            .OrderBy(x => x.row.SubjectNumber)
+            .ThenBy(x => x.row.Date?.Date ?? DateTime.MaxValue)
+            .ThenBy(x => GetSessionSortOrder(x.row.Session))
+            .ThenBy(x => x.idx)
+            .Select(x => x.row)
+            .ToList();
+
+        var examRows = list.Where(r => r.IsStaticExamRow).ToList();
+
+        // Fill teacher across each subject block so whichever row sorts first shows the teacher
+        var teacherBySubj = new Dictionary<int, string>();
+        foreach (var r in nonExam)
+        {
+            if (!string.IsNullOrWhiteSpace(r.TeacherName) && !teacherBySubj.ContainsKey(r.SubjectNumber))
+                teacherBySubj[r.SubjectNumber] = r.TeacherName.Trim();
+        }
+
+        var result = new List<TheoryTimetablePreviewRow>(nonExam.Count + examRows.Count);
+        int? prevSubject = null;
+        var tableRowIdx = 1;
+
+        foreach (var r in nonExam)
+        {
+            if (string.IsNullOrWhiteSpace(r.TeacherName) && teacherBySubj.TryGetValue(r.SubjectNumber, out var subjTeacher))
+                r.TeacherName = subjTeacher;
+
+            r.TableRowIndex = tableRowIdx++;
+            r.IsSubjectStartRow = prevSubject != r.SubjectNumber;
+            prevSubject = r.SubjectNumber;
+            result.Add(r);
+        }
+
+        foreach (var ex in examRows)
+        {
+            ex.TableRowIndex = tableRowIdx++;
+            ex.IsSubjectStartRow = false;
+            result.Add(ex);
+        }
+
+        return result;
     }
 
     public static void ExportToFile(string outputPath, TheoryTimetableExportOptions options)
@@ -236,37 +320,96 @@ public static class TheoryTimetableWordService
 
             var table = body.Elements(W + "tbl").FirstOrDefault()
                 ?? throw new InvalidDataException("File mẫu Word không có bảng thời khóa biểu.");
-            var tableRows = table.Elements(W + "tr").ToList();
+            var origRows = table.Elements(W + "tr").ToList();
+            if (origRows.Count < 40)
+                throw new InvalidDataException("Bảng trong file mẫu Word không đủ 40 dòng chuẩn.");
 
-            foreach (var row in options.Rows)
+            // Capture prototype XML rows from the original template before rebuilding dynamically
+            var startProtoBySubject = new Dictionary<int, XElement>
             {
-                if (row.IsStaticExamRow || row.TableRowIndex <= 0 || row.TableRowIndex >= tableRows.Count)
-                    continue;
+                [1] = new(origRows[1]),
+                [2] = new(origRows[6]),
+                [3] = new(origRows[30]),
+                [4] = new(origRows[31]),
+                [5] = new(origRows[36])
+            };
+            var middleContProto = new XElement(origRows[2]);
+            var endContProto = new XElement(origRows[5]);
+            var examProto = new XElement(origRows[39]);
 
-                var tr = tableRows[row.TableRowIndex];
-                var cells = tr.Elements(W + "tc").ToList();
-                if (cells.Count < 5)
-                    continue;
+            // Remove old data rows (keep header row origRows[0])
+            foreach (var oldRow in origRows.Skip(1))
+                oldRow.Remove();
 
-                // Only update Teacher cell on the start row of each vertically merged subject block
-                if (row.IsSubjectStartRow)
+            var orderedRows = SortAndReindexRows(options.Rows);
+            var nonExamRows = orderedRows.Where(r => !r.IsStaticExamRow).ToList();
+            var examRows = orderedRows.Where(r => r.IsStaticExamRow).ToList();
+
+            var idx = 0;
+            while (idx < nonExamRows.Count)
+            {
+                var subjNum = nonExamRows[idx].SubjectNumber;
+                var block = new List<TheoryTimetablePreviewRow>();
+                while (idx < nonExamRows.Count && nonExamRows[idx].SubjectNumber == subjNum)
                 {
-                    var teacherCellP = cells[2].Elements(W + "p").FirstOrDefault();
-                    if (teacherCellP is not null)
-                    {
-                        var teacherText = !string.IsNullOrWhiteSpace(row.TeacherName)
-                            ? row.TeacherName.Trim()
-                            : (options.TeacherBySubject.TryGetValue(row.SubjectNumber, out var mapped)
-                                ? mapped.Trim()
-                                : string.Empty);
-                        SetParagraphTextPreservingFormat(teacherCellP, teacherText);
-                    }
+                    block.Add(nonExamRows[idx]);
+                    idx++;
                 }
 
-                // Update Date/Session cell (column 3); leave TT (0), Subject (1), and Duration (4) untouched!
-                var dateCellP = cells[3].Elements(W + "p").FirstOrDefault();
-                if (dateCellP is not null)
-                    SetParagraphTextPreservingFormat(dateCellP, row.FormattedDateColumn);
+                var teacherText = block.Select(r => r.TeacherName).FirstOrDefault(t => !string.IsNullOrWhiteSpace(t))?.Trim()
+                                  ?? (options.TeacherBySubject.TryGetValue(subjNum, out var mapped) ? mapped.Trim() : string.Empty);
+
+                var isMultiRow = block.Count > 1;
+                for (var k = 0; k < block.Count; k++)
+                {
+                    var row = block[k];
+                    XElement tr;
+                    if (k == 0)
+                    {
+                        var proto = startProtoBySubject.TryGetValue(subjNum, out var sp) ? sp : origRows[1];
+                        tr = new XElement(proto);
+                        var startCells = tr.Elements(W + "tc").ToList();
+                        if (startCells.Count >= 3)
+                        {
+                            SetCellFirstParagraphText(startCells[0], subjNum.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                            SetCellFirstParagraphText(startCells[1], row.SubjectName);
+                            SetCellFirstParagraphText(startCells[2], teacherText);
+
+                            ConfigureSubjectStartMergedCell(startCells[0], isMultiRow);
+                            ConfigureSubjectStartMergedCell(startCells[1], isMultiRow);
+                            ConfigureSubjectStartMergedCell(startCells[2], isMultiRow);
+                        }
+                    }
+                    else if (k < block.Count - 1)
+                    {
+                        tr = new XElement(middleContProto);
+                    }
+                    else
+                    {
+                        tr = new XElement(endContProto);
+                    }
+
+                    var cells = tr.Elements(W + "tc").ToList();
+                    if (cells.Count >= 5)
+                    {
+                        SetCellFirstParagraphText(cells[3], row.FormattedDateColumn);
+                        SetCellFirstParagraphText(cells[4], row.DurationText?.Trim() ?? string.Empty);
+                    }
+
+                    table.Add(tr);
+                }
+            }
+
+            foreach (var ex in examRows)
+            {
+                var tr = new XElement(examProto);
+                var cells = tr.Elements(W + "tc").ToList();
+                if (cells.Count >= 5)
+                {
+                    SetCellFirstParagraphText(cells[3], ex.FormattedDateColumn);
+                    SetCellFirstParagraphText(cells[4], ex.DurationText?.Trim() ?? string.Empty);
+                }
+                table.Add(tr);
             }
 
             ApplyPageSetupAndTableCentering(body, table, setup);
@@ -277,6 +420,70 @@ public static class TheoryTimetableWordService
         }
 
         return ms.ToArray();
+    }
+
+    private static void SetCellFirstParagraphText(XElement tc, string text)
+    {
+        var p = tc.Elements(W + "p").FirstOrDefault();
+        if (p is not null)
+            SetParagraphTextPreservingFormat(p, text);
+    }
+
+    /// <summary>
+    /// Ensures OpenXML element order inside w:tcPr: tcW -> vMerge -> tcBorders -> ... -> vAlign.
+    /// </summary>
+    private static void ConfigureSubjectStartMergedCell(XElement tc, bool isMultiRow)
+    {
+        var tcPr = tc.Element(W + "tcPr");
+        if (tcPr is null)
+        {
+            tcPr = new XElement(W + "tcPr");
+            tc.AddFirst(tcPr);
+        }
+
+        var vMerge = tcPr.Element(W + "vMerge");
+        var tcBorders = tcPr.Element(W + "tcBorders");
+
+        if (isMultiRow)
+        {
+            if (vMerge is null)
+            {
+                vMerge = new XElement(W + "vMerge");
+                var tcW = tcPr.Element(W + "tcW");
+                if (tcW is not null)
+                    tcW.AddAfterSelf(vMerge);
+                else
+                    tcPr.AddFirst(vMerge);
+            }
+            vMerge.SetAttributeValue(W + "val", "restart");
+
+            tcBorders?.Element(W + "bottom")?.Remove();
+        }
+        else
+        {
+            vMerge?.Remove();
+
+            if (tcBorders is null)
+            {
+                tcBorders = new XElement(W + "tcBorders");
+                var tcW = tcPr.Element(W + "tcW");
+                if (tcW is not null)
+                    tcW.AddAfterSelf(tcBorders);
+                else
+                    tcPr.AddFirst(tcBorders);
+            }
+
+            var bottom = tcBorders.Element(W + "bottom");
+            if (bottom is null)
+            {
+                bottom = new XElement(W + "bottom");
+                tcBorders.Add(bottom);
+            }
+            bottom.SetAttributeValue(W + "val", "single");
+            bottom.SetAttributeValue(W + "sz", "4");
+            bottom.SetAttributeValue(W + "space", "0");
+            bottom.SetAttributeValue(W + "color", "auto");
+        }
     }
 
     private static int CmToTwips(double cm) => (int)Math.Round(cm * 566.929133858);

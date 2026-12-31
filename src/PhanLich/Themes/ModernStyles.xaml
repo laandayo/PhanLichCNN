@@ -323,6 +323,7 @@
   <StreamGeometry x:Key="IconCalendarSmallGeometry">M 8 2 V 5 M 16 2 V 5 M 3 9 H 21 M 5 4 H 19 A 2 2 0 0 1 21 6 V 20 A 2 2 0 0 1 19 22 H 5 A 2 2 0 0 1 3 20 V 6 A 2 2 0 0 1 5 4 Z</StreamGeometry>
   <StreamGeometry x:Key="IconCenterAlignGeometry">M 12 3 V 21 M 4 8 H 9 M 7 5 L 10 8 L 7 11 M 20 8 H 15 M 17 5 L 14 8 L 17 11 M 6 15 H 18 V 18 H 6 Z</StreamGeometry>
   <StreamGeometry x:Key="IconResetLayoutGeometry">M 3 12 A 9 9 0 1 0 6 5.3 L 3 8 M 3 3 V 8 H 8</StreamGeometry>
+  <StreamGeometry x:Key="IconSortAscGeometry">M 7 4 V 20 M 7 20 L 3 16 M 7 20 L 11 16 M 14 6 H 21 M 14 12 H 19 M 14 18 H 17</StreamGeometry>
 
   <Style x:Key="ActionVectorIconStyle" TargetType="Path">
     <Setter Property="Width" Value="15"/>

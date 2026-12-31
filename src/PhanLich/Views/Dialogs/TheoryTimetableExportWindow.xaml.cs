@@ -15,6 +15,7 @@ public partial class TheoryTimetableExportWindow : Window
 {
     private readonly AppShellController _shell;
     private readonly ObservableCollection<SkippedHolidayItem> _skippedHolidays = [];
+    private readonly ObservableCollection<CustomTeachingSlotItem> _customSlots = [];
     private readonly ObservableCollection<TheoryTimetablePreviewRow> _previewRows = [];
     private readonly List<string> _teacherNames = [];
     private TheoryTimetablePageSetup _pageSetup = new();
@@ -26,8 +27,18 @@ public partial class TheoryTimetableExportWindow : Window
         _shell = shell;
 
         SkippedHolidaysList.ItemsSource = _skippedHolidays;
+        CustomSlotsList.ItemsSource = _customSlots;
         PreviewGrid.ItemsSource = _previewRows;
         AppendCourseBox.ItemsSource = _shell.AllCourses;
+
+        CustomSlotSessionBox.ItemsSource = TheoryTimetablePreviewRow.SharedSessionOptions;
+        CustomSlotSessionBox.SelectedIndex = 0;
+        CustomSlotSubjectBox.ItemsSource = TheoryTimetableWordService.Subjects
+            .Select(s => new TheorySubjectChoice(s.SubjectNumber, s.SubjectName))
+            .ToList();
+        CustomSlotSubjectBox.SelectedIndex = 0;
+        CustomSlotDurationBox.ItemsSource = TheoryTimetablePreviewRow.SharedDurationSuggestions;
+        CustomSlotDurationBox.Text = "4 tiết";
 
         _syncingUi = true;
         try
@@ -44,6 +55,7 @@ public partial class TheoryTimetableExportWindow : Window
 
             HolidayFromPicker.SelectedDate = StartDatePicker.SelectedDate ?? DateTime.Today;
             HolidayToPicker.SelectedDate = StartDatePicker.SelectedDate ?? DateTime.Today;
+            CustomSlotDatePicker.SelectedDate = StartDatePicker.SelectedDate ?? DateTime.Today;
         }
         finally
         {
@@ -164,7 +176,12 @@ public partial class TheoryTimetableExportWindow : Window
         try
         {
             var skips = _skippedHolidays.Select(h => h.Date.Date).ToHashSet();
-            var rows = TheoryTimetableWordService.BuildScheduleRows(startDate, weekdays, skips, BuildTeacherMap());
+            var rows = TheoryTimetableWordService.BuildScheduleRows(
+                startDate,
+                weekdays,
+                skips,
+                BuildTeacherMap(),
+                _customSlots.ToList());
 
             _previewRows.Clear();
             foreach (var r in rows)
@@ -191,9 +208,11 @@ public partial class TheoryTimetableExportWindow : Window
 
         var first = dated.Min();
         var last = dated.Max();
+        var distinctDays = dated.Select(d => d.Date).Distinct().Count();
         var skipPart = _skippedHolidays.Count > 0 ? $" · Bỏ qua {_skippedHolidays.Count} ngày nghỉ" : string.Empty;
+        var customPart = _customSlots.Count > 0 ? $" · +{_customSlots.Count} buổi lẻ" : string.Empty;
         PreviewSummaryText.Text =
-            $"Thời gian áp dụng: {first:dd/MM/yyyy} đến ngày {last:dd/MM/yyyy} ({TheoryTimetableWordService.RequiredTeachingDays} ngày học){skipPart}";
+            $"Thời gian áp dụng: {first:dd/MM/yyyy} đến ngày {last:dd/MM/yyyy} ({distinctDays} ngày / {dated.Count} buổi){customPart}{skipPart}";
     }
 
     private void AppendCourse_Click(object sender, RoutedEventArgs e)
@@ -343,10 +362,150 @@ public partial class TheoryTimetableExportWindow : Window
             _skippedHolidays.Add(item);
     }
 
+    private void SortCustomSlots()
+    {
+        var sorted = _customSlots
+            .OrderBy(c => c.SubjectNumber)
+            .ThenBy(c => c.Date.Date)
+            .ThenBy(c => TheoryTimetableWordService.GetSessionSortOrder(c.Session))
+            .ToList();
+        _customSlots.Clear();
+        foreach (var item in sorted)
+            _customSlots.Add(item);
+    }
+
+    private void ApplySortInPlace()
+    {
+        PreviewGrid.CommitEdit(DataGridEditingUnit.Row, true);
+        var sorted = TheoryTimetableWordService.SortAndReindexRows(_previewRows);
+        _previewRows.Clear();
+        foreach (var r in sorted)
+            _previewRows.Add(r);
+        UpdateSummaryOnly();
+    }
+
+    private void SortRowsByDate_Click(object sender, RoutedEventArgs e) => ApplySortInPlace();
+
+    private void AddCustomSlot_Click(object sender, RoutedEventArgs e)
+    {
+        if (CustomSlotDatePicker.SelectedDate is not DateTime chosenDate)
+        {
+            MessageBox.Show(this, "Hãy chọn ngày học tùy chọn cần thêm.", "Thông báo", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        if (CustomSlotSubjectBox.SelectedItem is not TheorySubjectChoice subject)
+        {
+            MessageBox.Show(this, "Hãy chọn môn học cần chèn buổi này.", "Thông báo", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        var session = (CustomSlotSessionBox.SelectedItem as string)?.Trim();
+        if (string.IsNullOrWhiteSpace(session))
+            session = "Sáng";
+
+        var duration = (CustomSlotDurationBox.Text ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(duration))
+            duration = "4 tiết";
+
+        var item = new CustomTeachingSlotItem(
+            Guid.NewGuid(),
+            chosenDate.Date,
+            session,
+            subject.SubjectNumber,
+            $"Môn {subject.SubjectNumber}",
+            duration);
+
+        _customSlots.Add(item);
+        SortCustomSlots();
+
+        if (_previewRows.Count == 0)
+        {
+            RebuildPreview();
+            return;
+        }
+
+        var teacherMap = BuildTeacherMap();
+        var newRow = new TheoryTimetablePreviewRow
+        {
+            TableRowIndex = 0,
+            SubjectNumber = subject.SubjectNumber,
+            SubjectName = subject.SubjectName,
+            IsSubjectStartRow = false,
+            IsStaticExamRow = false,
+            IsCustomSlot = true,
+            CustomSlotId = item.Id,
+            DayGroupIndex = -1,
+            Session = session,
+            Date = chosenDate.Date,
+            TeacherName = teacherMap.TryGetValue(subject.SubjectNumber, out var t) ? t : string.Empty,
+            DurationText = duration
+        };
+        newRow.PropertyChanged += (_, _) => UpdateSummaryOnly();
+
+        _previewRows.Add(newRow);
+        ApplySortInPlace();
+
+        PreviewGrid.SelectedItem = newRow;
+        PreviewGrid.ScrollIntoView(newRow);
+    }
+
+    private void RemoveCustomSlot_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { Tag: CustomTeachingSlotItem item })
+            return;
+
+        _customSlots.Remove(item);
+        var toRemove = _previewRows.FirstOrDefault(r => r.CustomSlotId == item.Id);
+        if (toRemove is not null)
+            _previewRows.Remove(toRemove);
+        ApplySortInPlace();
+    }
+
+    private void ClearCustomSlots_Click(object sender, RoutedEventArgs e)
+    {
+        if (_customSlots.Count == 0 && !_previewRows.Any(r => r.IsCustomSlot))
+            return;
+
+        _customSlots.Clear();
+        var customRows = _previewRows.Where(r => r.IsCustomSlot).ToList();
+        foreach (var r in customRows)
+            _previewRows.Remove(r);
+
+        if (_previewRows.Count == 0)
+            RebuildPreview();
+        else
+            ApplySortInPlace();
+    }
+
+    private void DeletePreviewRow_Click(object sender, RoutedEventArgs e)
+    {
+        PreviewGrid.CommitEdit(DataGridEditingUnit.Row, true);
+        if (sender is not FrameworkElement { Tag: TheoryTimetablePreviewRow row } || row.IsStaticExamRow)
+            return;
+
+        if (_previewRows.Count(r => !r.IsStaticExamRow && r.SubjectNumber == row.SubjectNumber) <= 1)
+        {
+            MessageBox.Show(this, "Mỗi môn học cần giữ lại ít nhất 1 dòng trong bảng.", "Thông báo", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        if (row.CustomSlotId is Guid cid)
+        {
+            var chip = _customSlots.FirstOrDefault(c => c.Id == cid);
+            if (chip is not null)
+                _customSlots.Remove(chip);
+        }
+
+        _previewRows.Remove(row);
+        ApplySortInPlace();
+    }
+
     private TheoryTimetableExportOptions? BuildCurrentOptions()
     {
         PreviewGrid.CommitEdit(DataGridEditingUnit.Row, true);
         SyncPerSubjectTeachersToRows();
+        ApplySortInPlace();
 
         var dated = _previewRows.Where(r => !r.IsStaticExamRow && r.Date is not null).ToList();
         if (dated.Count == 0)
