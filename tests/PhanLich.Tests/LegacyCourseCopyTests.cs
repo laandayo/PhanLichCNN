@@ -88,4 +88,75 @@ public sealed class LegacyCourseCopyTests
             @"\\192.168.1.100\gplx\CSDT",
             LegacyCourseCodeTransformer.ExtractImageRootFromPhotoPath(@"\\192.168.1.100\gplx\CSDT\44001K26A1019\44001-20260706-000001.jp2"));
     }
+
+    [Fact]
+    public void ResolveTargetChonInGplx_ClassifiesCarAs2AndMotoAs3()
+    {
+        // Car classes -> 2
+        foreach (var carClass in new[] { "B11", "B.01", "B01", "B12", "B2", "B", "C1", "Cm", "C", "CE", "D2", "E" })
+        {
+            Assert.Equal(2, LegacyCourseCodeTransformer.ResolveTargetChonInGplx(
+                LegacyChonInGplxMode.Auto, carClass, null, "GPLX_CSDT_CDB_OTO", "44001"));
+        }
+
+        // Motorcycle classes -> 3
+        foreach (var motoClass in new[] { "A1m", "A1", "A.01", "A2", "A", "A3", "A4" })
+        {
+            Assert.Equal(3, LegacyCourseCodeTransformer.ResolveTargetChonInGplx(
+                LegacyChonInGplxMode.Auto, motoClass, null, "LX_CSDT_CDB_MOTO", "44012"));
+        }
+
+        // Fallback when class token is blank
+        Assert.Equal(3, LegacyCourseCodeTransformer.ResolveTargetChonInGplx(
+            LegacyChonInGplxMode.Auto, "", "", "LX_CSDT_CDB_MOTO", "44012"));
+        Assert.Equal(2, LegacyCourseCodeTransformer.ResolveTargetChonInGplx(
+            LegacyChonInGplxMode.Auto, "", "", "GPLX_CSDT_CDB_OTO", "44001"));
+
+        // Explicit modes
+        Assert.Equal(2, LegacyCourseCodeTransformer.ResolveTargetChonInGplx(
+            LegacyChonInGplxMode.Oto2, "A1m", "A1", "LX_CSDT_CDB_MOTO", "44012"));
+        Assert.Equal(3, LegacyCourseCodeTransformer.ResolveTargetChonInGplx(
+            LegacyChonInGplxMode.XeMay3, "B2", "B", "GPLX_CSDT_CDB_OTO", "44001"));
+        Assert.Null(LegacyCourseCodeTransformer.ResolveTargetChonInGplx(
+            LegacyChonInGplxMode.KeepSource, "B2", "B", "GPLX_CSDT_CDB_OTO", "44001"));
+    }
+
+    [Fact]
+    public void LegacyCourseComparisonReport_IsIdentical_OnlyWhenAllCountsFieldsAndChonInMatch()
+    {
+        var identical = new LegacyCourseComparisonReport(
+            SourceDatabase: "GPLX_CSDT_CDB_OTO",
+            TargetDatabase: "gplx_csdt",
+            SourceMaKH: "44001K261023",
+            SourceTenKH: "B2K100",
+            SourceHangGPLX: "B2",
+            TargetMaKH: "44001K26B023",
+            TargetTenKH: "B2K100",
+            TargetHangGPLX: "B2",
+            TargetCourseExists: true,
+            DetectionMethod: "Tự dò theo MaDK học viên",
+            ExpectedChonInGplx: 2,
+            SourceStudentCount: 10,
+            TargetStudentCount: 10,
+            MatchedStudentCount: 10,
+            MissingInTargetCount: 0,
+            ExtraInTargetCount: 0,
+            FieldMismatchCount: 0,
+            SourceGplxCount: 2,
+            TargetGplxCount: 2,
+            SourceGiayToCount: 30,
+            TargetGiayToCount: 30,
+            SourcePhotoCount: 10,
+            TargetPhotoCount: 10,
+            TargetCorrectChonInCount: 10,
+            TargetWrongChonInCount: 0,
+            CourseHeaderDifferences: [],
+            StudentRows: []);
+
+        Assert.True(identical.IsIdentical);
+        Assert.False((identical with { TargetWrongChonInCount = 1 }).IsIdentical);
+        Assert.False((identical with { MissingInTargetCount = 1 }).IsIdentical);
+        Assert.False((identical with { FieldMismatchCount = 1 }).IsIdentical);
+        Assert.False((identical with { TargetCourseExists = false }).IsIdentical);
+    }
 }

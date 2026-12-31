@@ -273,7 +273,7 @@ public sealed class LegacyCourseMigrationRepository
                     .FirstOrDefault(p => !string.IsNullOrWhiteSpace(p))
                 ?? @"\\192.168.1.100\gplx\CSDT");
 
-        // Check sibling new DB(s) for same-day MaDK activity
+        // Check ONLY the single sibling database explicitly chosen by the user (do not scan every database on server)
         var dateTokens = srcStudents
             .Select(s => LegacyCourseCodeTransformer.TryExtractMaDkDateToken(s.MaDK))
             .Where(d => d is not null)
@@ -282,11 +282,18 @@ public sealed class LegacyCourseMigrationRepository
             .ToList();
 
         var siblingWarnings = new List<LegacySameDaySiblingWarning>();
-        if (dateTokens.Count > 0)
+        if (dateTokens.Count > 0 && !string.IsNullOrWhiteSpace(options.SiblingNewDatabase))
         {
-            var candidateSiblings = await DiscoverSiblingDatabasesAsync(baseSettings, sourceDb, targetDb, options.SiblingNewDatabase, ct);
-            siblingWarnings.AddRange(await CheckSameDayMaDkActivityAsync(baseSettings, candidateSiblings, sourceDb, dateTokens, ct));
+            var chosenSibling = options.SiblingNewDatabase.Trim();
+            siblingWarnings.AddRange(await CheckSameDayMaDkActivityAsync(baseSettings, [chosenSibling], sourceDb, dateTokens, ct));
         }
+
+        var plannedChonIn = LegacyCourseCodeTransformer.ResolveTargetChonInGplx(
+            options.ChonInGplxMode,
+            effectiveHangGplx,
+            newClassToken,
+            sourceDb,
+            sourceCourse.MaCSDT);
 
         return new LegacyCoursePreflightReport(
             SourceCourse: sourceCourse,
@@ -303,7 +310,8 @@ public sealed class LegacyCourseMigrationRepository
             TargetImageRoot: imageRoot,
             PhotoCountWithPath: srcStudents.Count(s => !string.IsNullOrWhiteSpace(s.DuongDanAnh)),
             MaDkConflicts: conflicts,
-            SameDaySiblingWarnings: siblingWarnings);
+            SameDaySiblingWarnings: siblingWarnings,
+            PlannedChonInGplx: plannedChonIn);
     }
 
     public async Task<LegacyCourseCopyResult> ExecuteCopyCourseAsync(
@@ -378,6 +386,8 @@ public sealed class LegacyCourseMigrationRepository
         var copiedHoSo = 0;
         var copiedGplx = 0;
         var copiedGiayTo = 0;
+        var updatedChonInCount = 0;
+        var plannedChonIn = preflight.PlannedChonInGplx;
 
         progress?.Report((35, "Đang đọc dữ liệu 5 bảng cốt lõi từ DB nguồn…"));
 
@@ -396,9 +406,11 @@ public sealed class LegacyCourseMigrationRepository
             // Load common non-identity, non-computed columns for the 5 tables ONLY (skips KhoaHoc_XeTap, KhoaHoc_GiaoVien, LichHoc!)
             var khCols = await ReadCommonInsertableColumnsAsync(srcConn, dstConn, "KhoaHoc", ct);
             var lxCols = await ReadCommonInsertableColumnsAsync(srcConn, dstConn, "NguoiLX", ct);
+            var dstHsAllCols = await ReadInsertableColumnsAsync(dstConn, "NguoiLX_HoSo", ct);
             var hsCols = await ReadCommonInsertableColumnsAsync(srcConn, dstConn, "NguoiLX_HoSo", ct);
             var gplxCols = await ReadCommonInsertableColumnsAsync(srcConn, dstConn, "NguoiLX_GPLX", ct);
             var gtCols = await ReadCommonInsertableColumnsAsync(srcConn, dstConn, "NguoiLXHS_GiayTo", ct);
+            var targetChonInCol = dstHsAllCols.FirstOrDefault(c => string.Equals(c.Name, "CHON_IN_GPLX", StringComparison.OrdinalIgnoreCase));
 
             // Read all 5 tables from Source DB before starting target transaction
             var khRows = await ReadRowsAsync(srcConn, "KhoaHoc", khCols, "[MaKH] = @maKH", ("@maKH", preflight.SourceCourse.MaKH), ct);
@@ -561,6 +573,18 @@ public sealed class LegacyCourseMigrationRepository
                     copiedGiayTo++;
                 }
 
+                // 6. Auto-update CHON_IN_GPLX on target old DB (Ô tô = '2', Xe máy = '3')
+                if (plannedChonIn is int chonInVal && targetChonInCol is not null)
+                {
+                    updatedChonInCount = await ExecuteUpdateChonInGplxCoreAsync(
+                        dstConn,
+                        tx,
+                        preflight.FinalMaKH,
+                        chonInVal,
+                        targetChonInCol,
+                        ct);
+                }
+
                 await tx.CommitAsync(CancellationToken.None);
             }
             catch
@@ -576,6 +600,10 @@ public sealed class LegacyCourseMigrationRepository
         }
 
         Emit($"[Copy] Đã copy khóa học {preflight.SourceCourse.MaKH} -> {preflight.FinalMaKH} (KhoaHoc={copiedKhoaHoc}, NguoiLX={copiedNguoiLx}, HoSo={copiedHoSo}, GPLX={copiedGplx}, GiayTo={copiedGiayTo}, GiaoVien=0).");
+        if (plannedChonIn is int appliedVal)
+        {
+            Emit($"[In CC] Đã chạy UPDATE NguoiLX_HoSo SET CHON_IN_GPLX = '{appliedVal}' WHERE MaKhoaHoc = '{preflight.FinalMaKH}' ({updatedChonInCount} hồ sơ - {(appliedVal == 3 ? "Xe máy" : "Ô tô")}).");
+        }
 
         // Step 4: Copy .jp2 portrait photos
         progress?.Report((80, "Đang tạo thư mục & copy file ảnh .jp2…"));
@@ -652,7 +680,632 @@ public sealed class LegacyCourseMigrationRepository
             PhotosAlreadyExisted: photosExisted,
             PhotosFailed: photosFailed,
             TargetCoursePhotoFolder: targetCourseFolder,
-            Elapsed: sw.Elapsed);
+            Elapsed: sw.Elapsed,
+            AppliedChonInGplx: plannedChonIn,
+            UpdatedChonInRowCount: updatedChonInCount);
+    }
+
+    public async Task<int> UpdateTargetCourseChonInGplxAsync(
+        SqlConnectionSettings baseSettings,
+        string targetDb,
+        string targetMaKH,
+        int chonInValue,
+        CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(targetDb) || string.IsNullOrWhiteSpace(targetMaKH))
+            throw new InvalidOperationException("Thiếu Database đích hoặc Mã khóa học cần cập nhật CHON_IN_GPLX.");
+
+        await using var dstConn = SqlConnectionFactory.Create(baseSettings with { Database = targetDb.Trim() });
+        await dstConn.OpenAsync(ct);
+
+        var cols = await ReadInsertableColumnsAsync(dstConn, "NguoiLX_HoSo", ct);
+        var chonInCol = cols.FirstOrDefault(c => string.Equals(c.Name, "CHON_IN_GPLX", StringComparison.OrdinalIgnoreCase))
+            ?? throw new InvalidOperationException($"Bảng NguoiLX_HoSo trong '{targetDb}' không có cột CHON_IN_GPLX.");
+
+        await using var tx = (SqlTransaction)await dstConn.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
+        try
+        {
+            var affected = await ExecuteUpdateChonInGplxCoreAsync(dstConn, tx, targetMaKH.Trim(), chonInValue, chonInCol, ct);
+            await tx.CommitAsync(CancellationToken.None);
+            return affected;
+        }
+        catch
+        {
+            try
+            {
+                if (dstConn.State == ConnectionState.Open)
+                    await tx.RollbackAsync(CancellationToken.None);
+            }
+            catch { }
+            throw;
+        }
+    }
+
+    private static async Task<int> ExecuteUpdateChonInGplxCoreAsync(
+        SqlConnection dstConn,
+        SqlTransaction tx,
+        string targetMaKH,
+        int chonInValue,
+        ColumnMeta chonInCol,
+        CancellationToken ct)
+    {
+        var typeLower = chonInCol.TypeName.ToLowerInvariant();
+        var isNumeric = typeLower is "int" or "smallint" or "tinyint" or "bigint" or "numeric" or "decimal";
+        const string sql = "UPDATE [dbo].[NguoiLX_HoSo] SET [CHON_IN_GPLX] = @chonIn WHERE [MaKhoaHoc] = @maKH;";
+        await using var cmd = new SqlCommand(sql, dstConn, tx) { CommandTimeout = 30 };
+        cmd.Parameters.Add(isNumeric
+            ? new SqlParameter("@chonIn", SqlDbType.Int) { Value = chonInValue }
+            : new SqlParameter("@chonIn", SqlDbType.VarChar, 10) { Value = chonInValue.ToString(CultureInfo.InvariantCulture) });
+        cmd.Parameters.Add(new SqlParameter("@maKH", SqlDbType.VarChar, 20) { Value = targetMaKH });
+        return await cmd.ExecuteNonQueryAsync(ct);
+    }
+
+    private sealed record StudentParityRecord(
+        string MaDK,
+        string SoHoSo,
+        string HoVaTen,
+        string SoCMT,
+        string NgaySinh,
+        string GioiTinh,
+        string DuongDanAnh,
+        string ChonInGplx);
+
+    private sealed record CourseHeaderRecord(
+        string MaKH,
+        string TenKH,
+        string MaCSDT,
+        string HangGPLX,
+        string HangDT,
+        DateTime? NgayKG,
+        DateTime? NgayBG);
+
+    public async Task<LegacyCourseComparisonReport> CompareCourseParityAsync(
+        SqlConnectionSettings baseSettings,
+        LegacyCourseCopyOptions options,
+        string sourceMaKH,
+        string? explicitTargetMaKH = null,
+        CancellationToken ct = default)
+    {
+        var sourceDb = options.SourceDatabase.Trim();
+        var targetDb = options.TargetDatabase.Trim();
+        var targetCsdt = options.TargetCsdt.Trim();
+
+        if (string.IsNullOrWhiteSpace(sourceDb) || string.IsNullOrWhiteSpace(targetDb))
+            throw new InvalidOperationException("Chưa chọn Database nguồn hoặc Database đích.");
+
+        CourseHeaderRecord srcHeader;
+        string? maHangMoi;
+        List<StudentParityRecord> srcStudents;
+        int srcGplxCount;
+        List<string> srcGiayToKeys;
+
+        await using (var srcConn = SqlConnectionFactory.Create(baseSettings with { Database = sourceDb }))
+        {
+            await srcConn.OpenAsync(ct);
+            srcHeader = await ReadCourseHeaderAsync(srcConn, sourceMaKH, ct)
+                ?? throw new InvalidOperationException($"Không tìm thấy khóa học '{sourceMaKH}' trong '{sourceDb}'.");
+
+            var effHang = !string.IsNullOrWhiteSpace(options.HangGplxOverride)
+                ? options.HangGplxOverride.Trim()
+                : srcHeader.HangGPLX;
+            maHangMoi = await TryReadMaHangMoiAsync(srcConn, effHang, ct);
+            srcStudents = await ReadStudentsForParityAsync(srcConn, srcHeader.MaKH, hasChonInCol: false, ct);
+
+            var srcMaDks = srcStudents.Select(s => s.MaDK).ToList();
+            srcGplxCount = await CountRowsByMaDkAsync(srcConn, "NguoiLX_GPLX", srcMaDks, ct);
+            srcGiayToKeys = await ReadGiayToMaGtsByMaDkAsync(srcConn, srcMaDks, ct);
+        }
+
+        var effectiveHangGplx = !string.IsNullOrWhiteSpace(options.HangGplxOverride)
+            ? options.HangGplxOverride.Trim()
+            : srcHeader.HangGPLX;
+        var newClassToken = LegacyCourseCodeTransformer.ResolveNewClassToken(effectiveHangGplx, maHangMoi);
+        var expectedMode = options.ChonInGplxMode == LegacyChonInGplxMode.KeepSource
+            ? LegacyChonInGplxMode.Auto
+            : options.ChonInGplxMode;
+        var expectedChonIn = LegacyCourseCodeTransformer.ResolveTargetChonInGplx(
+            expectedMode,
+            effectiveHangGplx,
+            newClassToken,
+            sourceDb,
+            srcHeader.MaCSDT) ?? 2;
+
+        var srcByTargetMaDk = new Dictionary<string, StudentParityRecord>(StringComparer.OrdinalIgnoreCase);
+        var srcMaDkToTarget = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var s in srcStudents)
+        {
+            var tMaDk = LegacyCourseCodeTransformer.TransformMaDK(s.MaDK, srcHeader.MaCSDT, targetCsdt);
+            srcMaDkToTarget[s.MaDK] = tMaDk;
+            srcByTargetMaDk[tMaDk] = s;
+        }
+
+        await using var dstConn = SqlConnectionFactory.Create(baseSettings with { Database = targetDb });
+        await dstConn.OpenAsync(ct);
+
+        var targetMaGtSet = await ReadStringKeySetAsync(dstConn, "DM_GiayTo", "MaGT", ct);
+        var effectiveSrcGiayToCount = targetMaGtSet.Count > 0
+            ? srcGiayToKeys.Count(g => targetMaGtSet.Contains(g))
+            : srcGiayToKeys.Count;
+
+        string? resolvedTargetMaKH = string.IsNullOrWhiteSpace(explicitTargetMaKH) ? null : explicitTargetMaKH.Trim();
+        var detectionMethod = resolvedTargetMaKH is not null ? "Chọn thủ công" : string.Empty;
+
+        if (resolvedTargetMaKH is null)
+        {
+            // 1. Auto-detect by transformed student MaDKs (most reliable, handles auto-incremented MaKH!)
+            if (srcByTargetMaDk.Count > 0)
+            {
+                resolvedTargetMaKH = await FindMostCommonTargetCourseByMaDksAsync(dstConn, srcByTargetMaDk.Keys.ToList(), ct);
+                if (!string.IsNullOrWhiteSpace(resolvedTargetMaKH))
+                    detectionMethod = "Tự dò theo MaDK học viên";
+            }
+
+            // 2. Fallback: exact planned Step 3 MaKH or original source MaKH
+            if (string.IsNullOrWhiteSpace(resolvedTargetMaKH))
+            {
+                var planned = LegacyCourseCodeTransformer.BuildTargetMaKH(srcHeader.MaKH, newClassToken, targetCsdt, null);
+                var existingMaKhs = await ReadExistingMaKhsAsync(dstConn, ct);
+                if (existingMaKhs.Contains(planned.InitialStep3MaKH))
+                {
+                    resolvedTargetMaKH = planned.InitialStep3MaKH;
+                    detectionMethod = "Tự dò theo mã quy đổi";
+                }
+                else if (existingMaKhs.Contains(srcHeader.MaKH))
+                {
+                    resolvedTargetMaKH = srcHeader.MaKH;
+                    detectionMethod = "Tự dò theo mã khóa gốc";
+                }
+            }
+
+            // 3. Fallback: matching TenKH + NgayKG
+            if (string.IsNullOrWhiteSpace(resolvedTargetMaKH) && !string.IsNullOrWhiteSpace(srcHeader.TenKH))
+            {
+                resolvedTargetMaKH = await FindTargetCourseByNameAndStartDateAsync(dstConn, srcHeader.TenKH, srcHeader.NgayKG, ct);
+                if (!string.IsNullOrWhiteSpace(resolvedTargetMaKH))
+                    detectionMethod = "Tự dò theo Tên khóa & Ngày KG";
+            }
+        }
+
+        CourseHeaderRecord? dstHeader = null;
+        if (!string.IsNullOrWhiteSpace(resolvedTargetMaKH))
+            dstHeader = await ReadCourseHeaderAsync(dstConn, resolvedTargetMaKH, ct);
+
+        if (dstHeader is null)
+        {
+            var missingRows = srcStudents.Select(s =>
+            {
+                var hasPhoto = !string.IsNullOrWhiteSpace(s.DuongDanAnh);
+                return new LegacyStudentComparisonRow(
+                    Status: LegacyStudentComparisonStatus.MissingInTarget,
+                    SoHoSo: s.SoHoSo,
+                    SourceMaDK: s.MaDK,
+                    TargetMaDK: srcMaDkToTarget[s.MaDK],
+                    HoVaTen: s.HoVaTen,
+                    SoCCCD: s.SoCMT,
+                    NgaySinh: s.NgaySinh,
+                    TargetChonInGplx: "—",
+                    HasExpectedChonIn: false,
+                    SourceHasPhoto: hasPhoto,
+                    TargetHasPhoto: false,
+                    PhotoStatusLabel: hasPhoto ? "⚠ Chưa copy ảnh" : "— Không ảnh",
+                    DifferenceNotes: "Chưa tìm thấy khóa học tương ứng ở database cũ.");
+            }).ToList();
+
+            return new LegacyCourseComparisonReport(
+                SourceDatabase: sourceDb,
+                TargetDatabase: targetDb,
+                SourceMaKH: srcHeader.MaKH,
+                SourceTenKH: srcHeader.TenKH,
+                SourceHangGPLX: srcHeader.HangGPLX,
+                TargetMaKH: resolvedTargetMaKH,
+                TargetTenKH: string.Empty,
+                TargetHangGPLX: string.Empty,
+                TargetCourseExists: false,
+                DetectionMethod: string.IsNullOrWhiteSpace(detectionMethod) ? "Chưa tìm thấy khóa cũ" : detectionMethod,
+                ExpectedChonInGplx: expectedChonIn,
+                SourceStudentCount: srcStudents.Count,
+                TargetStudentCount: 0,
+                MatchedStudentCount: 0,
+                MissingInTargetCount: missingRows.Count,
+                ExtraInTargetCount: 0,
+                FieldMismatchCount: 0,
+                SourceGplxCount: srcGplxCount,
+                TargetGplxCount: 0,
+                SourceGiayToCount: effectiveSrcGiayToCount,
+                TargetGiayToCount: 0,
+                SourcePhotoCount: srcStudents.Count(s => !string.IsNullOrWhiteSpace(s.DuongDanAnh)),
+                TargetPhotoCount: 0,
+                TargetCorrectChonInCount: 0,
+                TargetWrongChonInCount: 0,
+                CourseHeaderDifferences: ["Chưa tồn tại khóa học đối ứng trong database cũ."],
+                StudentRows: missingRows);
+        }
+
+        var headerDiffs = new List<string>();
+        if (!string.Equals(srcHeader.TenKH.Trim(), dstHeader.TenKH.Trim(), StringComparison.OrdinalIgnoreCase))
+            headerDiffs.Add($"TenKH lệch: mới='{srcHeader.TenKH}' ≠ cũ='{dstHeader.TenKH}'");
+        if (srcHeader.NgayKG?.Date != dstHeader.NgayKG?.Date)
+            headerDiffs.Add($"NgayKG lệch: mới={srcHeader.NgayKG?.ToString("dd/MM/yyyy") ?? "—"} ≠ cũ={dstHeader.NgayKG?.ToString("dd/MM/yyyy") ?? "—"}");
+        if (srcHeader.NgayBG?.Date != dstHeader.NgayBG?.Date)
+            headerDiffs.Add($"NgayBG lệch: mới={srcHeader.NgayBG?.ToString("dd/MM/yyyy") ?? "—"} ≠ cũ={dstHeader.NgayBG?.ToString("dd/MM/yyyy") ?? "—"}");
+        if (!string.Equals(dstHeader.MaCSDT.Trim(), targetCsdt, StringComparison.OrdinalIgnoreCase))
+            headerDiffs.Add($"MaCSDT ở DB cũ='{dstHeader.MaCSDT}' (dự kiến '{targetCsdt}')");
+
+        var dstHsCols = await ReadInsertableColumnsAsync(dstConn, "NguoiLX_HoSo", ct);
+        var hasChonInCol = dstHsCols.Any(c => string.Equals(c.Name, "CHON_IN_GPLX", StringComparison.OrdinalIgnoreCase));
+        var dstStudents = await ReadStudentsForParityAsync(dstConn, dstHeader.MaKH, hasChonInCol, ct);
+        var dstByMaDk = dstStudents.ToDictionary(s => s.MaDK, StringComparer.OrdinalIgnoreCase);
+
+        var dstMaDks = dstStudents.Select(s => s.MaDK).ToList();
+        var dstGplxCount = await CountRowsByMaDkAsync(dstConn, "NguoiLX_GPLX", dstMaDks, ct);
+        var dstGiayToCount = await CountRowsByMaDkAsync(dstConn, "NguoiLXHS_GiayTo", dstMaDks, ct);
+
+        var expectedChonInStr = expectedChonIn.ToString(CultureInfo.InvariantCulture);
+        var rows = new List<LegacyStudentComparisonRow>();
+        var matched = 0;
+        var missing = 0;
+        var extra = 0;
+        var mismatch = 0;
+        var correctChonIn = 0;
+        var wrongChonIn = 0;
+
+        foreach (var src in srcStudents)
+        {
+            var tMaDk = srcMaDkToTarget[src.MaDK];
+            var srcHasPhoto = !string.IsNullOrWhiteSpace(src.DuongDanAnh);
+
+            if (!dstByMaDk.TryGetValue(tMaDk, out var dst))
+            {
+                missing++;
+                rows.Add(new LegacyStudentComparisonRow(
+                    Status: LegacyStudentComparisonStatus.MissingInTarget,
+                    SoHoSo: src.SoHoSo,
+                    SourceMaDK: src.MaDK,
+                    TargetMaDK: tMaDk,
+                    HoVaTen: src.HoVaTen,
+                    SoCCCD: src.SoCMT,
+                    NgaySinh: src.NgaySinh,
+                    TargetChonInGplx: "—",
+                    HasExpectedChonIn: false,
+                    SourceHasPhoto: srcHasPhoto,
+                    TargetHasPhoto: false,
+                    PhotoStatusLabel: srcHasPhoto ? "⚠ Thiếu ở cũ" : "— Không ảnh",
+                    DifferenceNotes: "Không có hồ sơ này trong khóa học ở database cũ."));
+                continue;
+            }
+
+            var dstHasPhoto = !string.IsNullOrWhiteSpace(dst.DuongDanAnh);
+            var chonInOk = !hasChonInCol || string.Equals(dst.ChonInGplx.Trim(), expectedChonInStr, StringComparison.Ordinal);
+            if (chonInOk) correctChonIn++; else wrongChonIn++;
+
+            var diffs = new List<string>();
+            if (!string.Equals(src.HoVaTen.Trim(), dst.HoVaTen.Trim(), StringComparison.OrdinalIgnoreCase))
+                diffs.Add($"Tên: '{src.HoVaTen}' ≠ '{dst.HoVaTen}'");
+
+            var srcCccd = StudentIdentityNormalizer.NormalizeIdCard(src.SoCMT);
+            var dstCccd = StudentIdentityNormalizer.NormalizeIdCard(dst.SoCMT);
+            if (!string.Equals(srcCccd, dstCccd, StringComparison.OrdinalIgnoreCase))
+                diffs.Add($"CCCD: '{src.SoCMT}' ≠ '{dst.SoCMT}'");
+
+            if (!string.Equals(src.NgaySinh.Trim(), dst.NgaySinh.Trim(), StringComparison.OrdinalIgnoreCase))
+                diffs.Add($"NS: '{src.NgaySinh}' ≠ '{dst.NgaySinh}'");
+
+            if (!AreSoHoSoEquivalent(src.SoHoSo, dst.SoHoSo))
+                diffs.Add($"Số HS: '{src.SoHoSo}' ≠ '{dst.SoHoSo}'");
+
+            if (!string.Equals(src.GioiTinh.Trim(), dst.GioiTinh.Trim(), StringComparison.OrdinalIgnoreCase))
+                diffs.Add($"GT: '{src.GioiTinh}' ≠ '{dst.GioiTinh}'");
+
+            if (!chonInOk)
+                diffs.Add($"CHON_IN_GPLX='{dst.ChonInGplx}' (cần '{expectedChonInStr}')");
+
+            string photoLabel;
+            if (!srcHasPhoto && !dstHasPhoto)
+            {
+                photoLabel = "— Không ảnh";
+            }
+            else if (srcHasPhoto && !dstHasPhoto)
+            {
+                photoLabel = "⚠ Thiếu ảnh ở cũ";
+                diffs.Add("Thiếu đường dẫn ảnh ở DB cũ");
+            }
+            else if (!srcHasPhoto && dstHasPhoto)
+            {
+                photoLabel = "ℹ Chỉ có ở cũ";
+            }
+            else
+            {
+                var srcExt = Path.GetExtension(src.DuongDanAnh.Trim());
+                var dstExt = Path.GetExtension(dst.DuongDanAnh.Trim());
+                var expectedFileName = $"{tMaDk}{(string.IsNullOrWhiteSpace(srcExt) ? ".jp2" : srcExt)}";
+                var actualFileName = LegacyCourseCodeTransformer.ExtractFileName(dst.DuongDanAnh);
+                if (string.Equals(actualFileName, expectedFileName, StringComparison.OrdinalIgnoreCase))
+                {
+                    photoLabel = $"✔ Đủ ({(string.IsNullOrWhiteSpace(dstExt) ? ".jp2" : dstExt)})";
+                }
+                else
+                {
+                    photoLabel = "⚠ Lệch tên ảnh";
+                    diffs.Add($"Ảnh đích='{actualFileName}' (dự kiến '{expectedFileName}')");
+                }
+            }
+
+            if (diffs.Count == 0)
+            {
+                matched++;
+                rows.Add(new LegacyStudentComparisonRow(
+                    Status: LegacyStudentComparisonStatus.Matched,
+                    SoHoSo: src.SoHoSo,
+                    SourceMaDK: src.MaDK,
+                    TargetMaDK: dst.MaDK,
+                    HoVaTen: src.HoVaTen,
+                    SoCCCD: src.SoCMT,
+                    NgaySinh: src.NgaySinh,
+                    TargetChonInGplx: hasChonInCol ? dst.ChonInGplx : "N/A",
+                    HasExpectedChonIn: true,
+                    SourceHasPhoto: srcHasPhoto,
+                    TargetHasPhoto: dstHasPhoto,
+                    PhotoStatusLabel: photoLabel,
+                    DifferenceNotes: "Khớp toàn bộ"));
+            }
+            else
+            {
+                mismatch++;
+                rows.Add(new LegacyStudentComparisonRow(
+                    Status: LegacyStudentComparisonStatus.FieldMismatch,
+                    SoHoSo: src.SoHoSo,
+                    SourceMaDK: src.MaDK,
+                    TargetMaDK: dst.MaDK,
+                    HoVaTen: src.HoVaTen,
+                    SoCCCD: src.SoCMT,
+                    NgaySinh: src.NgaySinh,
+                    TargetChonInGplx: hasChonInCol ? dst.ChonInGplx : "N/A",
+                    HasExpectedChonIn: chonInOk,
+                    SourceHasPhoto: srcHasPhoto,
+                    TargetHasPhoto: dstHasPhoto,
+                    PhotoStatusLabel: photoLabel,
+                    DifferenceNotes: string.Join("; ", diffs)));
+            }
+        }
+
+        foreach (var dst in dstStudents)
+        {
+            if (srcByTargetMaDk.ContainsKey(dst.MaDK))
+                continue;
+
+            extra++;
+            var chonInOk = !hasChonInCol || string.Equals(dst.ChonInGplx.Trim(), expectedChonInStr, StringComparison.Ordinal);
+            if (chonInOk) correctChonIn++; else wrongChonIn++;
+
+            var dstHasPhoto = !string.IsNullOrWhiteSpace(dst.DuongDanAnh);
+            rows.Add(new LegacyStudentComparisonRow(
+                Status: LegacyStudentComparisonStatus.ExtraInTarget,
+                SoHoSo: dst.SoHoSo,
+                SourceMaDK: "—",
+                TargetMaDK: dst.MaDK,
+                HoVaTen: dst.HoVaTen,
+                SoCCCD: dst.SoCMT,
+                NgaySinh: dst.NgaySinh,
+                TargetChonInGplx: hasChonInCol ? dst.ChonInGplx : "N/A",
+                HasExpectedChonIn: chonInOk,
+                SourceHasPhoto: false,
+                TargetHasPhoto: dstHasPhoto,
+                PhotoStatusLabel: dstHasPhoto ? "ℹ Ảnh ở cũ" : "— Không ảnh",
+                DifferenceNotes: chonInOk
+                    ? "Hồ sơ chỉ tồn tại ở database cũ (không có trong khóa nguồn)."
+                    : $"Hồ sơ dư ở database cũ; CHON_IN_GPLX='{dst.ChonInGplx}' (cần '{expectedChonInStr}')"));
+        }
+
+        // Show issues first, then sorted by SoHoSo
+        var orderedRows = rows
+            .OrderBy(r => r.Status == LegacyStudentComparisonStatus.Matched ? 1 : 0)
+            .ThenBy(r => r.Status)
+            .ThenBy(r => r.SoHoSo, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(r => r.HoVaTen, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        return new LegacyCourseComparisonReport(
+            SourceDatabase: sourceDb,
+            TargetDatabase: targetDb,
+            SourceMaKH: srcHeader.MaKH,
+            SourceTenKH: srcHeader.TenKH,
+            SourceHangGPLX: srcHeader.HangGPLX,
+            TargetMaKH: dstHeader.MaKH,
+            TargetTenKH: dstHeader.TenKH,
+            TargetHangGPLX: dstHeader.HangGPLX,
+            TargetCourseExists: true,
+            DetectionMethod: detectionMethod,
+            ExpectedChonInGplx: expectedChonIn,
+            SourceStudentCount: srcStudents.Count,
+            TargetStudentCount: dstStudents.Count,
+            MatchedStudentCount: matched,
+            MissingInTargetCount: missing,
+            ExtraInTargetCount: extra,
+            FieldMismatchCount: mismatch,
+            SourceGplxCount: srcGplxCount,
+            TargetGplxCount: dstGplxCount,
+            SourceGiayToCount: effectiveSrcGiayToCount,
+            TargetGiayToCount: dstGiayToCount,
+            SourcePhotoCount: srcStudents.Count(s => !string.IsNullOrWhiteSpace(s.DuongDanAnh)),
+            TargetPhotoCount: dstStudents.Count(s => !string.IsNullOrWhiteSpace(s.DuongDanAnh)),
+            TargetCorrectChonInCount: correctChonIn,
+            TargetWrongChonInCount: wrongChonIn,
+            CourseHeaderDifferences: headerDiffs,
+            StudentRows: orderedRows);
+    }
+
+    private static bool AreSoHoSoEquivalent(string a, string b)
+    {
+        var ta = a.Trim();
+        var tb = b.Trim();
+        if (string.Equals(ta, tb, StringComparison.OrdinalIgnoreCase)) return true;
+        if (int.TryParse(ta, NumberStyles.Integer, CultureInfo.InvariantCulture, out var ia) &&
+            int.TryParse(tb, NumberStyles.Integer, CultureInfo.InvariantCulture, out var ib))
+            return ia == ib;
+        return false;
+    }
+
+    private static async Task<CourseHeaderRecord?> ReadCourseHeaderAsync(
+        SqlConnection conn,
+        string maKH,
+        CancellationToken ct)
+    {
+        const string sql = """
+            SELECT TOP (1) [MaKH], ISNULL([TenKH], N''), ISNULL([MaCSDT], N''),
+                   ISNULL([HangGPLX], N''), ISNULL([HangDT], N''), [NgayKG], [NgayBG]
+            FROM [dbo].[KhoaHoc]
+            WHERE [MaKH] = @maKH;
+            """;
+        await using var cmd = new SqlCommand(sql, conn) { CommandTimeout = 15 };
+        cmd.Parameters.Add(new SqlParameter("@maKH", SqlDbType.VarChar, 20) { Value = maKH.Trim() });
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        if (!await reader.ReadAsync(ct)) return null;
+        return new CourseHeaderRecord(
+            MaKH: SafeString(reader, 0),
+            TenKH: SafeString(reader, 1),
+            MaCSDT: SafeString(reader, 2),
+            HangGPLX: SafeString(reader, 3),
+            HangDT: SafeString(reader, 4),
+            NgayKG: reader.IsDBNull(5) ? null : reader.GetDateTime(5),
+            NgayBG: reader.IsDBNull(6) ? null : reader.GetDateTime(6));
+    }
+
+    private static async Task<List<StudentParityRecord>> ReadStudentsForParityAsync(
+        SqlConnection conn,
+        string maKH,
+        bool hasChonInCol,
+        CancellationToken ct)
+    {
+        var chonInExpr = hasChonInCol ? "ISNULL(CAST(hs.[CHON_IN_GPLX] AS NVARCHAR(20)), N'')" : "N''";
+        var sql = $"""
+            SELECT hs.[MaDK], ISNULL(hs.[SoHoSo], N''), ISNULL(lx.[HoVaTen], N''),
+                   ISNULL(lx.[SoCMT], N''), ISNULL(CONVERT(VARCHAR(20), lx.[NgaySinh]), N''),
+                   ISNULL(lx.[GioiTinh], N''), ISNULL(hs.[DuongDanAnh], N''), {chonInExpr}
+            FROM [dbo].[NguoiLX_HoSo] hs
+            LEFT JOIN [dbo].[NguoiLX] lx ON lx.[MaDK] = hs.[MaDK]
+            WHERE hs.[MaKhoaHoc] = @maKH
+            ORDER BY hs.[SoHoSo], hs.[MaDK];
+            """;
+
+        var list = new List<StudentParityRecord>();
+        await using var cmd = new SqlCommand(sql, conn) { CommandTimeout = 30 };
+        cmd.Parameters.Add(new SqlParameter("@maKH", SqlDbType.VarChar, 20) { Value = maKH.Trim() });
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct))
+        {
+            list.Add(new StudentParityRecord(
+                MaDK: SafeString(reader, 0),
+                SoHoSo: SafeString(reader, 1),
+                HoVaTen: SafeString(reader, 2),
+                SoCMT: SafeString(reader, 3),
+                NgaySinh: SafeString(reader, 4),
+                GioiTinh: SafeString(reader, 5),
+                DuongDanAnh: SafeString(reader, 6),
+                ChonInGplx: SafeString(reader, 7)));
+        }
+        return list;
+    }
+
+    private static async Task<string?> FindMostCommonTargetCourseByMaDksAsync(
+        SqlConnection dstConn,
+        IReadOnlyList<string> targetMaDks,
+        CancellationToken ct)
+    {
+        var counts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        const int batchSize = 200;
+        for (var offset = 0; offset < targetMaDks.Count; offset += batchSize)
+        {
+            var chunk = targetMaDks.Skip(offset).Take(batchSize).ToList();
+            var pNames = chunk.Select((_, idx) => $"@m{idx}").ToArray();
+            var sql = $"""
+                SELECT [MaKhoaHoc], COUNT(1)
+                FROM [dbo].[NguoiLX_HoSo]
+                WHERE [MaDK] IN ({string.Join(", ", pNames)})
+                  AND [MaKhoaHoc] IS NOT NULL AND LTRIM(RTRIM([MaKhoaHoc])) <> N''
+                GROUP BY [MaKhoaHoc];
+                """;
+            await using var cmd = new SqlCommand(sql, dstConn) { CommandTimeout = 20 };
+            for (var i = 0; i < chunk.Count; i++)
+                cmd.Parameters.Add(new SqlParameter(pNames[i], SqlDbType.VarChar, 30) { Value = chunk[i] });
+            await using var reader = await cmd.ExecuteReaderAsync(ct);
+            while (await reader.ReadAsync(ct))
+            {
+                var kh = SafeString(reader, 0);
+                var cnt = reader.IsDBNull(1) ? 0 : reader.GetInt32(1);
+                if (!string.IsNullOrWhiteSpace(kh))
+                    counts[kh] = counts.TryGetValue(kh, out var prev) ? prev + cnt : cnt;
+            }
+        }
+
+        return counts.Count == 0
+            ? null
+            : counts.OrderByDescending(kv => kv.Value).First().Key;
+    }
+
+    private static async Task<string?> FindTargetCourseByNameAndStartDateAsync(
+        SqlConnection dstConn,
+        string tenKH,
+        DateTime? ngayKG,
+        CancellationToken ct)
+    {
+        var sql = ngayKG is DateTime kg
+            ? "SELECT TOP (1) [MaKH] FROM [dbo].[KhoaHoc] WHERE [TenKH] = @tenKH AND CAST([NgayKG] AS DATE) = @ngayKG ORDER BY [MaKH] DESC;"
+            : "SELECT TOP (1) [MaKH] FROM [dbo].[KhoaHoc] WHERE [TenKH] = @tenKH ORDER BY [MaKH] DESC;";
+        await using var cmd = new SqlCommand(sql, dstConn) { CommandTimeout = 15 };
+        cmd.Parameters.Add(new SqlParameter("@tenKH", SqlDbType.NVarChar, 200) { Value = tenKH.Trim() });
+        if (ngayKG is DateTime d)
+            cmd.Parameters.Add(new SqlParameter("@ngayKG", SqlDbType.Date) { Value = d.Date });
+        var val = await cmd.ExecuteScalarAsync(ct);
+        return val is null or DBNull ? null : Convert.ToString(val, CultureInfo.InvariantCulture)?.Trim();
+    }
+
+    private static async Task<int> CountRowsByMaDkAsync(
+        SqlConnection conn,
+        string tableName,
+        IReadOnlyList<string> maDks,
+        CancellationToken ct)
+    {
+        if (maDks.Count == 0 || !await TableExistsAsync(conn, tableName, ct))
+            return 0;
+
+        var total = 0;
+        const int batchSize = 200;
+        for (var offset = 0; offset < maDks.Count; offset += batchSize)
+        {
+            var chunk = maDks.Skip(offset).Take(batchSize).ToList();
+            var pNames = chunk.Select((_, idx) => $"@m{idx}").ToArray();
+            var sql = $"SELECT COUNT(1) FROM [dbo].[{tableName}] WHERE [MaDK] IN ({string.Join(", ", pNames)});";
+            await using var cmd = new SqlCommand(sql, conn) { CommandTimeout = 20 };
+            for (var i = 0; i < chunk.Count; i++)
+                cmd.Parameters.Add(new SqlParameter(pNames[i], SqlDbType.VarChar, 30) { Value = chunk[i] });
+            total += Convert.ToInt32(await cmd.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture);
+        }
+        return total;
+    }
+
+    private static async Task<List<string>> ReadGiayToMaGtsByMaDkAsync(
+        SqlConnection conn,
+        IReadOnlyList<string> maDks,
+        CancellationToken ct)
+    {
+        var list = new List<string>();
+        if (maDks.Count == 0 || !await TableExistsAsync(conn, "NguoiLXHS_GiayTo", ct))
+            return list;
+
+        const int batchSize = 200;
+        for (var offset = 0; offset < maDks.Count; offset += batchSize)
+        {
+            var chunk = maDks.Skip(offset).Take(batchSize).ToList();
+            var pNames = chunk.Select((_, idx) => $"@m{idx}").ToArray();
+            var sql = $"SELECT ISNULL(CAST([MaGT] AS VARCHAR(20)), '') FROM [dbo].[NguoiLXHS_GiayTo] WHERE [MaDK] IN ({string.Join(", ", pNames)});";
+            await using var cmd = new SqlCommand(sql, conn) { CommandTimeout = 20 };
+            for (var i = 0; i < chunk.Count; i++)
+                cmd.Parameters.Add(new SqlParameter(pNames[i], SqlDbType.VarChar, 30) { Value = chunk[i] });
+            await using var reader = await cmd.ExecuteReaderAsync(ct);
+            while (await reader.ReadAsync(ct))
+                list.Add(SafeString(reader, 0));
+        }
+        return list;
     }
 
     private static string? ResolveExistingPhotoSource(
@@ -671,40 +1324,6 @@ public sealed class LegacyCourseMigrationRepository
         }
 
         return null;
-    }
-
-    private async Task<List<string>> DiscoverSiblingDatabasesAsync(
-        SqlConnectionSettings baseSettings,
-        string sourceDb,
-        string targetDb,
-        string? explicitSibling,
-        CancellationToken ct)
-    {
-        var result = new List<string>();
-        if (!string.IsNullOrWhiteSpace(explicitSibling))
-            result.Add(explicitSibling.Trim());
-
-        try
-        {
-            var allDbs = await ListServerDatabasesAsync(baseSettings, ct);
-            foreach (var db in allDbs)
-            {
-                if (string.Equals(db, sourceDb, StringComparison.OrdinalIgnoreCase) ||
-                    string.Equals(db, targetDb, StringComparison.OrdinalIgnoreCase))
-                    continue;
-
-                if (db.Contains("OTO", StringComparison.OrdinalIgnoreCase) ||
-                    db.Contains("MOTO", StringComparison.OrdinalIgnoreCase) ||
-                    db.Contains("GPLX", StringComparison.OrdinalIgnoreCase))
-                {
-                    if (!result.Contains(db, StringComparer.OrdinalIgnoreCase))
-                        result.Add(db);
-                }
-            }
-        }
-        catch { }
-
-        return result;
     }
 
     private static async Task BackupDatabaseAsync(

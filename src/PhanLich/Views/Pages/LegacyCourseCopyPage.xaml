@@ -28,6 +28,7 @@
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
               </Grid.RowDefinitions>
 
               <TextBlock Grid.Row="0" Text="Database nguồn:" VerticalAlignment="Center" Margin="4"/>
@@ -37,7 +38,16 @@
               <ComboBox Grid.Row="1" Grid.Column="1" x:Name="TargetDbBox" IsEditable="True" ToolTip="Mặc định: gplx_csdt"/>
 
               <TextBlock Grid.Row="2" Text="DB song song (ktra trùng):" VerticalAlignment="Center" Margin="4"/>
-              <ComboBox Grid.Row="2" Grid.Column="1" x:Name="SiblingDbBox" IsEditable="True" ToolTip="Tùy chọn: DB Ô tô/Xe máy còn lại để cảnh báo nếu có hồ sơ trùng ngày (để trống sẽ tự dò)"/>
+              <DockPanel Grid.Row="2" Grid.Column="1">
+                <Button DockPanel.Dock="Right" Width="28" Padding="0" Margin="2,3,3,3"
+                        ToolTip="Xóa chọn DB song song (không quét trùng ngày)"
+                        Click="ClearSiblingDb_Click">
+                  <Path Width="10" Height="10" Stretch="Uniform" Data="{StaticResource IconCloseSmallGeometry}"
+                        Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                </Button>
+                <ComboBox x:Name="SiblingDbBox" IsEditable="True"
+                          ToolTip="Chỉ quét cảnh báo trùng ngày trên đúng 1 DB bạn chọn ở ô này (để trống = không quét trùng ngày)"/>
+              </DockPanel>
 
               <TextBlock Grid.Row="3" Text="Mã CSĐT đích (Bước 3):" VerticalAlignment="Center" Margin="4"/>
               <TextBox Grid.Row="3" Grid.Column="1" x:Name="TargetCsdtBox" ToolTip="Mặc định: 44001 (dùng cho MaKH, MaDK và cột đơn vị)"/>
@@ -47,6 +57,16 @@
 
               <TextBlock Grid.Row="5" Text="Thư mục gốc ảnh đích:" VerticalAlignment="Center" Margin="4"/>
               <TextBox Grid.Row="5" Grid.Column="1" x:Name="TargetImageRootBox" ToolTip="Để trống để tự động dò từ dữ liệu ảnh của DB đích (VD: \\192.168.1.100\gplx\CSDT)"/>
+
+              <TextBlock Grid.Row="6" Text="Cập nhật In CC (DB cũ):" VerticalAlignment="Center" Margin="4"/>
+              <ComboBox Grid.Row="6" Grid.Column="1" x:Name="ChonInModeBox" SelectedIndex="0"
+                        SelectionChanged="ChonInModeBox_SelectionChanged"
+                        ToolTip="Tự động chạy UPDATE NguoiLX_HoSo SET CHON_IN_GPLX = '2' (Ô tô) / '3' (Xe máy) WHERE MaKhoaHoc = &lt;mã khóa cũ&gt; ngay sau khi copy">
+                <ComboBoxItem Tag="Auto" Content="Tự động: Ô tô = '2', Xe máy = '3' (Khuyên dùng)"/>
+                <ComboBoxItem Tag="Oto2" Content="Luôn đặt CHON_IN_GPLX = '2' (Ô tô)"/>
+                <ComboBoxItem Tag="XeMay3" Content="Luôn đặt CHON_IN_GPLX = '3' (Xe máy)"/>
+                <ComboBoxItem Tag="KeepSource" Content="Không cập nhật CHON_IN_GPLX"/>
+              </ComboBox>
             </Grid>
 
             <CheckBox x:Name="BackupBeforeCopyCheck"
@@ -66,6 +86,25 @@
           <StackPanel>
             <TextBlock Text="2. CHỌN KHÓA HỌC (NGUỒN)" FontWeight="Bold" FontSize="13.5" Margin="2,0,2,8"/>
 
+            <!-- Search bar for Source Courses -->
+            <DockPanel Margin="0,0,0,4">
+              <TextBlock DockPanel.Dock="Right" x:Name="SourceCourseCountText" Text="0 khóa" FontSize="11.5"
+                         Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="6,0,2,0"/>
+              <Button DockPanel.Dock="Right" x:Name="ClearSourceSearchBtn" Width="26" Padding="0" Margin="2,3,0,3"
+                      ToolTip="Xóa từ khóa tìm kiếm" Click="ClearSourceSearch_Click">
+                <Path Width="9" Height="9" Stretch="Uniform" Data="{StaticResource IconCloseSmallGeometry}"
+                      Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+              </Button>
+              <Path DockPanel.Dock="Left" Width="15" Height="15" Stretch="Uniform"
+                    Data="{StaticResource IconSearchSmallGeometry}"
+                    Stroke="{DynamicResource TextMutedBrush}" StrokeThickness="1.9"
+                    StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                    VerticalAlignment="Center" Margin="4,0,6,0"/>
+              <TextBox x:Name="SourceCourseSearchBox"
+                       ToolTip="Tìm nhanh khóa học nguồn theo Mã khóa, Tên khóa hoặc Hạng GPLX"
+                       TextChanged="SourceCourseSearchBox_TextChanged"/>
+            </DockPanel>
+
             <DockPanel Margin="0,0,0,6">
               <Button DockPanel.Dock="Right" x:Name="ReloadCoursesBtn" Content="🔄 Tải lại" Padding="10,6" Margin="6,0,0,0" Click="ReloadCourses_Click"/>
               <ComboBox x:Name="SourceCourseBox"
@@ -73,12 +112,18 @@
                         SelectionChanged="SourceCourseBox_SelectionChanged"/>
             </DockPanel>
 
-            <DockPanel Margin="2,0,2,8">
-              <TextBlock Text="Hạng GPLX gốc:" VerticalAlignment="Center" FontWeight="SemiBold" Margin="0,0,8,0"/>
-              <TextBox x:Name="HangGplxBox" Width="85" VerticalAlignment="Center" ToolTip="Tự lấy từ KhoaHoc.HangGPLX; sửa tay nếu cần rồi bấm Kiểm tra trước" LostFocus="HangGplxBox_LostFocus"/>
-              <Button x:Name="CheckPreflightBtn" Content="🔎 Kiểm tra mã &amp; MaDK" Padding="10,4" Margin="8,0,0,0" Click="CheckPreflight_Click"/>
-              <TextBlock Text="(tự bỏ qua phân lịch xe/GV)" FontSize="11.5" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="8,0,0,0"/>
-            </DockPanel>
+            <WrapPanel Margin="2,0,2,8" VerticalAlignment="Center">
+              <TextBlock Text="Hạng GPLX gốc:" VerticalAlignment="Center" FontWeight="SemiBold" Margin="0,0,6,0"/>
+              <TextBox x:Name="HangGplxBox" Width="76" VerticalAlignment="Center" ToolTip="Tự lấy từ KhoaHoc.HangGPLX; sửa tay nếu cần rồi bấm Kiểm tra trước" LostFocus="HangGplxBox_LostFocus"/>
+              <Button x:Name="CheckPreflightBtn" Content="🔎 Kiểm tra mã &amp; MaDK" Padding="9,5" Margin="6,2,2,2" Click="CheckPreflight_Click"/>
+              <Button x:Name="QuickCompareBtn" Padding="9,5" Margin="4,2,2,2" Click="QuickCompare_Click"
+                      ToolTip="Mở mục 5 để dò đối soát xem khóa học này ở DB mới và DB cũ đã giống nhau 100% chưa">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                  <Path Style="{StaticResource ActionVectorIconStyle}" Width="14" Height="14" Data="{StaticResource IconCompareCheckGeometry}" Margin="0,0,5,0"/>
+                  <TextBlock Style="{StaticResource ButtonTextStyle}" Text="Dò Mới ↔ Cũ"/>
+                </StackPanel>
+              </Button>
+            </WrapPanel>
 
             <!-- 4-Step Visual Pipeline -->
             <Border Style="{StaticResource SubtlePanelStyle}" Padding="10,10" Margin="0,2,0,6">
@@ -166,66 +211,174 @@
       </StackPanel>
     </ScrollViewer>
 
-    <!-- Right Column: Execution Log &amp; KPI Counters -->
+    <!-- Right Column: Segmented Switcher between Section 4 (Execution Log) &amp; Section 5 (New ↔ Old Parity Check) -->
     <Grid Grid.Column="2">
       <Grid.RowDefinitions>
-        <RowDefinition Height="*"/>
-        <RowDefinition Height="10"/>
         <RowDefinition Height="Auto"/>
+        <RowDefinition Height="*"/>
       </Grid.RowDefinitions>
 
-      <Border Grid.Row="0" Style="{StaticResource CardBorderStyle}" Padding="14,12">
-        <DockPanel>
-          <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
-            <WrapPanel DockPanel.Dock="Right">
-              <Button Content="📋 Copy log" Padding="8,5" Click="CopyLog_Click"/>
-              <Button Content="🗑 Xóa log" Padding="8,5" Click="ClearLog_Click"/>
-              <Button Content="⬇ Xuất log" Padding="8,5" Click="ExportLog_Click"/>
-            </WrapPanel>
-            <TextBlock Text="4. NHẬT KÝ THỰC HIỆN" FontWeight="Bold" FontSize="13.5" VerticalAlignment="Center"/>
-          </DockPanel>
-
-          <TextBox x:Name="LogTextBox"
-                   IsReadOnly="True"
-                   AcceptsReturn="True"
-                   TextWrapping="Wrap"
-                   VerticalScrollBarVisibility="Auto"
-                   FontFamily="Consolas"
-                   FontSize="12"
-                   Padding="8"
-                   VerticalContentAlignment="Top"/>
-        </DockPanel>
+      <Border Grid.Row="0" Style="{StaticResource SubtlePanelStyle}" Padding="4" Margin="0,0,0,10" HorizontalAlignment="Left">
+        <StackPanel Orientation="Horizontal">
+          <RadioButton x:Name="TabLogRadio" GroupName="LegacyRightTab" Style="{StaticResource SegmentRadioStyle}"
+                       Content="4. Nhật ký thực hiện Copy" IsChecked="True" Checked="RightTab_Changed"/>
+          <RadioButton x:Name="TabCompareRadio" GroupName="LegacyRightTab" Style="{StaticResource SegmentRadioStyle}"
+                       Content="5. Dò đối soát Khóa (DB Mới ↔ DB Cũ)" Checked="RightTab_Changed"/>
+        </StackPanel>
       </Border>
 
-      <!-- 3 KPI Stat Cards -->
-      <Grid Grid.Row="2">
-        <Grid.ColumnDefinitions>
-          <ColumnDefinition Width="*"/>
-          <ColumnDefinition Width="10"/>
-          <ColumnDefinition Width="*"/>
-          <ColumnDefinition Width="10"/>
-          <ColumnDefinition Width="*"/>
-        </Grid.ColumnDefinitions>
+      <!-- Panel 4: Execution Log &amp; KPI Counters -->
+      <Grid Grid.Row="1" x:Name="LogPanel">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="*"/>
+          <RowDefinition Height="10"/>
+          <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
 
-        <Border Grid.Column="0" Style="{StaticResource CardBorderStyle}" Padding="14,10">
+        <Border Grid.Row="0" Style="{StaticResource CardBorderStyle}" Padding="14,12">
+          <DockPanel>
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+              <WrapPanel DockPanel.Dock="Right">
+                <Button Content="📋 Copy log" Padding="8,5" Click="CopyLog_Click"/>
+                <Button Content="🗑 Xóa log" Padding="8,5" Click="ClearLog_Click"/>
+                <Button Content="⬇ Xuất log" Padding="8,5" Click="ExportLog_Click"/>
+              </WrapPanel>
+              <TextBlock Text="4. NHẬT KÝ THỰC HIỆN" FontWeight="Bold" FontSize="13.5" VerticalAlignment="Center"/>
+            </DockPanel>
+
+            <TextBox x:Name="LogTextBox"
+                     IsReadOnly="True"
+                     AcceptsReturn="True"
+                     TextWrapping="Wrap"
+                     VerticalScrollBarVisibility="Auto"
+                     FontFamily="Consolas"
+                     FontSize="12"
+                     Padding="8"
+                     VerticalContentAlignment="Top"/>
+          </DockPanel>
+        </Border>
+
+        <!-- 3 KPI Stat Cards -->
+        <Grid Grid.Row="2">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="10"/>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="10"/>
+            <ColumnDefinition Width="*"/>
+          </Grid.ColumnDefinitions>
+
+          <Border Grid.Column="0" Style="{StaticResource CardBorderStyle}" Padding="14,10">
+            <StackPanel>
+              <TextBlock x:Name="KpiStudentsText" Text="0" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}"/>
+              <TextBlock Text="Học viên đã copy" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"/>
+            </StackPanel>
+          </Border>
+
+          <Border Grid.Column="2" Style="{StaticResource CardBorderStyle}" Padding="14,10">
+            <StackPanel>
+              <TextBlock x:Name="KpiPhotosText" Text="0" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource SuccessBrush}"/>
+              <TextBlock Text="Ảnh .jp2 đã copy" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"/>
+            </StackPanel>
+          </Border>
+
+          <Border Grid.Column="4" Style="{StaticResource CardBorderStyle}" Padding="14,10">
+            <StackPanel>
+              <TextBlock x:Name="KpiElapsedText" Text="00:00" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
+              <TextBlock Text="Thời gian thực hiện" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"/>
+            </StackPanel>
+          </Border>
+        </Grid>
+      </Grid>
+
+      <!-- Panel 5: Course Parity Checker (Source New DB ↔ Target Old DB) -->
+      <Grid Grid.Row="1" x:Name="ComparePanel" Visibility="Collapsed">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- Compare Toolbar Card -->
+        <Border Grid.Row="0" Style="{StaticResource CardBorderStyle}" Padding="12,10" Margin="0,0,0,8">
           <StackPanel>
-            <TextBlock x:Name="KpiStudentsText" Text="0" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}"/>
-            <TextBlock Text="Học viên đã copy" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"/>
+            <DockPanel Margin="0,0,0,6">
+              <Button DockPanel.Dock="Right" x:Name="RunCompareBtn" Style="{StaticResource PrimaryButtonStyle}"
+                      Padding="12,6" Margin="6,0,0,0" Click="RunCompare_Click">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                  <Path Style="{StaticResource ActionVectorIconStyle}" Data="{StaticResource IconCompareCheckGeometry}" Margin="0,0,6,0"/>
+                  <TextBlock Style="{StaticResource ButtonTextStyle}" Text="Dò đối soát ngay"/>
+                </StackPanel>
+              </Button>
+              <TextBlock x:Name="CompareSourceLabel" Text="Khóa nguồn: —" FontWeight="Bold" FontSize="13" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+            </DockPanel>
+
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="125"/>
+                <ColumnDefinition Width="*"/>
+              </Grid.ColumnDefinitions>
+              <TextBlock Grid.Column="0" Text="Khóa đối ứng (DB cũ):" FontSize="12" VerticalAlignment="Center" Margin="2,0,6,0"/>
+              <TextBox Grid.Column="1" x:Name="TargetCourseSearchBox" ToolTip="Lọc nhanh danh sách khóa học ở DB cũ"
+                       TextChanged="TargetCourseSearchBox_TextChanged"/>
+              <ComboBox Grid.Column="2" x:Name="CompareTargetCourseBox"
+                        ToolTip="Chọn khóa trong DB cũ hoặc để '[Tự động dò khóa đối ứng]'"/>
+            </Grid>
           </StackPanel>
         </Border>
 
-        <Border Grid.Column="2" Style="{StaticResource CardBorderStyle}" Padding="14,10">
-          <StackPanel>
-            <TextBlock x:Name="KpiPhotosText" Text="0" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource SuccessBrush}"/>
-            <TextBlock Text="Ảnh .jp2 đã copy" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"/>
-          </StackPanel>
+        <!-- Verdict Summary Banner -->
+        <Border Grid.Row="1" x:Name="CompareVerdictBorder" Style="{StaticResource SubtlePanelStyle}" Padding="12,9" Margin="0,0,0,8">
+          <DockPanel>
+            <Button DockPanel.Dock="Right" x:Name="FixChonInBtn" Visibility="Collapsed"
+                    Style="{StaticResource SuccessButtonStyle}" Padding="10,6" Margin="10,0,0,0"
+                    VerticalAlignment="Center" Click="FixChonIn_Click"
+                    Content="Cập nhật CHON_IN_GPLX"/>
+            <StackPanel>
+              <TextBlock x:Name="CompareVerdictTitle" Text="Chưa chạy đối soát" FontWeight="Bold" FontSize="13"/>
+              <TextBlock x:Name="CompareVerdictDetails"
+                         Text="Chọn khóa nguồn bên trái rồi bấm 'Dò đối soát ngay' để kiểm tra học viên, thông tin CCCD, GPLX, Giấy tờ, ảnh .jp2 và CHON_IN_GPLX giữa DB mới và DB cũ."
+                         FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,3,0,0"/>
+            </StackPanel>
+          </DockPanel>
         </Border>
 
-        <Border Grid.Column="4" Style="{StaticResource CardBorderStyle}" Padding="14,10">
-          <StackPanel>
-            <TextBlock x:Name="KpiElapsedText" Text="00:00" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}"/>
-            <TextBlock Text="Thời gian thực hiện" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"/>
-          </StackPanel>
+        <!-- Student-by-Student Parity DataGrid -->
+        <Border Grid.Row="2" Style="{StaticResource CardBorderStyle}" Padding="10">
+          <DockPanel>
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+              <ComboBox DockPanel.Dock="Left" x:Name="CompareFilterBox" Width="210" SelectedIndex="0"
+                        Margin="0,0,8,0" SelectionChanged="CompareFilter_Changed">
+                <ComboBoxItem Tag="ALL" Content="Tất cả học viên"/>
+                <ComboBoxItem Tag="ISSUES" Content="Chỉ dòng lệch / thiếu / dư"/>
+                <ComboBoxItem Tag="CHON_IN" Content="Chỉ dòng sai CHON_IN_GPLX"/>
+                <ComboBoxItem Tag="PHOTO" Content="Chỉ dòng thiếu ảnh .jp2"/>
+              </ComboBox>
+              <TextBox x:Name="CompareStudentSearchBox"
+                       ToolTip="Lọc học viên theo Tên, CCCD, MaDK hoặc Số hồ sơ"
+                       TextChanged="CompareStudentSearchBox_TextChanged"/>
+            </DockPanel>
+
+            <DataGrid x:Name="CompareStudentsGrid"
+                      AutoGenerateColumns="False"
+                      IsReadOnly="True"
+                      CanUserAddRows="False"
+                      CanUserDeleteRows="False"
+                      SelectionMode="Single">
+              <DataGrid.Columns>
+                <DataGridTextColumn Header="Trạng thái" Binding="{Binding StatusLabel}" Width="125"/>
+                <DataGridTextColumn Header="Số HS" Binding="{Binding SoHoSo}" Width="60"/>
+                <DataGridTextColumn Header="Họ và tên" Binding="{Binding HoVaTen}" Width="165"/>
+                <DataGridTextColumn Header="CCCD" Binding="{Binding SoCCCD}" Width="108"/>
+                <DataGridTextColumn Header="MaDK Mới" Binding="{Binding SourceMaDK}" Width="148"/>
+                <DataGridTextColumn Header="MaDK Cũ" Binding="{Binding TargetMaDK}" Width="148"/>
+                <DataGridTextColumn Header="CHON_IN" Binding="{Binding TargetChonInGplx}" Width="68"/>
+                <DataGridTextColumn Header="Ảnh .jp2" Binding="{Binding PhotoStatusLabel}" Width="112"/>
+                <DataGridTextColumn Header="Chi tiết đối soát" Binding="{Binding DifferenceNotes}" ElementStyle="{StaticResource WrapGridCellTextStyle}" Width="*"/>
+              </DataGrid.Columns>
+            </DataGrid>
+          </DockPanel>
         </Border>
       </Grid>
     </Grid>

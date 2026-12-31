@@ -739,33 +739,20 @@ public partial class StudentAdmissionPage : UserControl
         var minDailyMaDkSequence = 0;
         try
         {
-            var todayToken = await ReadSqlServerDateTokenAsync(settings)
-                ?? DateTime.Today.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
-            var candidateDbs = new List<string>();
-            if (!string.IsNullOrWhiteSpace(_shell.Settings.LegacyCopySiblingDatabase))
-                candidateDbs.Add(_shell.Settings.LegacyCopySiblingDatabase);
-            if (!string.IsNullOrWhiteSpace(_shell.Settings.LegacyCopyTargetDatabase))
-                candidateDbs.Add(_shell.Settings.LegacyCopyTargetDatabase);
-
-            var allServerDbs = await _shell.LegacyMigrationRepository.ListServerDatabasesAsync(settings);
-            foreach (var db in allServerDbs)
+            var siblingDb = _shell.Settings.LegacyCopySiblingDatabase?.Trim();
+            if (!string.IsNullOrWhiteSpace(siblingDb) &&
+                !string.Equals(siblingDb, settings.Database?.Trim(), StringComparison.OrdinalIgnoreCase))
             {
-                if (db.Contains("OTO", StringComparison.OrdinalIgnoreCase) ||
-                    db.Contains("MOTO", StringComparison.OrdinalIgnoreCase) ||
-                    db.Contains("gplx_csdt", StringComparison.OrdinalIgnoreCase))
-                {
-                    if (!candidateDbs.Contains(db, StringComparer.OrdinalIgnoreCase))
-                        candidateDbs.Add(db);
-                }
-            }
+                var todayToken = await ReadSqlServerDateTokenAsync(settings)
+                    ?? DateTime.Today.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
 
-            var siblingHits = await _shell.LegacyMigrationRepository.CheckSameDayMaDkActivityAsync(
-                settings,
-                candidateDbs,
-                settings.Database,
-                [todayToken]);
+                var siblingHits = await _shell.LegacyMigrationRepository.CheckSameDayMaDkActivityAsync(
+                    settings,
+                    [siblingDb],
+                    settings.Database,
+                    [todayToken]);
 
-            if (siblingHits.Count > 0)
+                if (siblingHits.Count > 0)
             {
                 var detailLines = string.Join("\n  ", siblingHits.Select(w => "• " + w.SummaryLine));
                 var maxSiblingSeq = siblingHits.Max(h => h.MaxDailySequence);
@@ -786,16 +773,17 @@ public partial class StudentAdmissionPage : UserControl
                 if (choice == MessageBoxResult.Cancel)
                     return;
 
-                if (choice == MessageBoxResult.Yes && nextSafeSeq > 1)
-                {
-                    minDailyMaDkSequence = nextSafeSeq;
-                    crossDbWarningBlock =
-                        $"\n• 🛡 Nối số MaDK tự động (không sửa schema DB): phát hiện DB khác đã đến số {maxSiblingSeq:D6} ngày {todayToken} → tự nối từ {nextSafeSeq:D6} trở đi!";
-                }
-                else
-                {
-                    crossDbWarningBlock =
-                        $"\n• ⛔ CẢNH BÁO TRÙNG NGÀY MaDK VỚI DB SONG SONG:\n  {detailLines}\n  → Đã chọn giữ nguyên dải số mặc định; lưu ý kiểm tra kỹ khi Copy sang DB cũ (44001)!";
+                    if (choice == MessageBoxResult.Yes && nextSafeSeq > 1)
+                    {
+                        minDailyMaDkSequence = nextSafeSeq;
+                        crossDbWarningBlock =
+                            $"\n• 🛡 Nối số MaDK tự động (không sửa schema DB): phát hiện DB song song '{siblingDb}' đã đến số {maxSiblingSeq:D6} ngày {todayToken} → tự nối từ {nextSafeSeq:D6} trở đi!";
+                    }
+                    else
+                    {
+                        crossDbWarningBlock =
+                            $"\n• ⛔ CẢNH BÁO TRÙNG NGÀY MaDK VỚI DB SONG SONG '{siblingDb}':\n  {detailLines}\n  → Đã chọn giữ nguyên dải số mặc định; lưu ý kiểm tra kỹ khi Copy sang DB cũ (44001)!";
+                    }
                 }
             }
         }

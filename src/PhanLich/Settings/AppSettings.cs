@@ -27,6 +27,7 @@ public sealed class AppSettings
     public bool LegacyCopyBackupEnabled { get; set; } = true;
     public string LegacyCopyBackupFolder { get; set; } = @"D:\GPLX_2026_back_2025CopyDoima";
     public string LegacyCopyTargetImageRoot { get; set; } = string.Empty;
+    public string LegacyCopyChonInMode { get; set; } = "Auto";
 
     public int DefaultStartHour { get; set; } = 8;
     public int DefaultStartMinute { get; set; } = 0;
@@ -52,6 +53,7 @@ public sealed class AppSettings
         if (string.IsNullOrWhiteSpace(LegacyCopyTargetDatabase)) LegacyCopyTargetDatabase = "gplx_csdt";
         if (string.IsNullOrWhiteSpace(LegacyCopyTargetCsdt)) LegacyCopyTargetCsdt = "44001";
         if (string.IsNullOrWhiteSpace(LegacyCopyBackupFolder)) LegacyCopyBackupFolder = @"D:\GPLX_2026_back_2025CopyDoima";
+        if (string.IsNullOrWhiteSpace(LegacyCopyChonInMode)) LegacyCopyChonInMode = "Auto";
         return this;
     }
 }

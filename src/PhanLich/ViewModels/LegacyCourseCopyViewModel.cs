@@ -20,14 +20,17 @@ public sealed class LegacyCourseCopyViewModel : INotifyPropertyChanged
     private bool _backupTargetBeforeCopy = true;
     private string _backupFolder = @"D:\GPLX_2026_back_2025CopyDoima";
     private string _targetImageRootOverride = string.Empty;
+    private LegacyChonInGplxMode _chonInMode = LegacyChonInGplxMode.Auto;
     private LegacyCourseSourceInfo? _selectedCourse;
     private LegacyCoursePreflightReport? _preflightReport;
+    private LegacyCourseComparisonReport? _comparisonReport;
     private int _copiedStudentCount;
     private int _copiedPhotoCount;
     private string _elapsedDisplay = "00:00";
 
     public ObservableCollection<string> AvailableDatabases { get; } = [];
     public ObservableCollection<LegacyCourseSourceInfo> SourceCourses { get; } = [];
+    public ObservableCollection<LegacyCourseSourceInfo> TargetCourses { get; } = [];
     public ObservableCollection<string> LogLines { get; } = [];
 
     public bool IsBusy
@@ -96,6 +99,12 @@ public sealed class LegacyCourseCopyViewModel : INotifyPropertyChanged
         set { var v = value?.Trim() ?? string.Empty; if (_targetImageRootOverride == v) return; _targetImageRootOverride = v; OnPropertyChanged(); }
     }
 
+    public LegacyChonInGplxMode ChonInMode
+    {
+        get => _chonInMode;
+        set { if (_chonInMode == value) return; _chonInMode = value; OnPropertyChanged(); }
+    }
+
     public LegacyCourseSourceInfo? SelectedCourse
     {
         get => _selectedCourse;
@@ -106,6 +115,12 @@ public sealed class LegacyCourseCopyViewModel : INotifyPropertyChanged
     {
         get => _preflightReport;
         private set { _preflightReport = value; OnPropertyChanged(); }
+    }
+
+    public LegacyCourseComparisonReport? ComparisonReport
+    {
+        get => _comparisonReport;
+        private set { _comparisonReport = value; OnPropertyChanged(); }
     }
 
     public int CopiedStudentCount
@@ -137,8 +152,10 @@ public sealed class LegacyCourseCopyViewModel : INotifyPropertyChanged
     {
         AvailableDatabases.Clear();
         SourceCourses.Clear();
+        TargetCourses.Clear();
         SelectedCourse = null;
         PreflightReport = null;
+        ComparisonReport = null;
         ProgressValue = 0;
         ProgressText = "Chưa kết nối SQL Server.";
     }
@@ -200,6 +217,27 @@ public sealed class LegacyCourseCopyViewModel : INotifyPropertyChanged
         }
     }
 
+    public async Task LoadTargetCoursesAsync(SqlConnectionSettings baseSettings, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(_selectedTargetDatabase))
+        {
+            TargetCourses.Clear();
+            return;
+        }
+
+        try
+        {
+            var courses = await _repository.LoadSourceCoursesAsync(baseSettings, _selectedTargetDatabase, ct);
+            TargetCourses.Clear();
+            foreach (var c in courses)
+                TargetCourses.Add(c);
+        }
+        catch
+        {
+            TargetCourses.Clear();
+        }
+    }
+
     public LegacyCourseCopyOptions BuildOptions() =>
         new(
             SourceDatabase: _selectedSourceDatabase,
@@ -209,7 +247,57 @@ public sealed class LegacyCourseCopyViewModel : INotifyPropertyChanged
             HangGplxOverride: _hangGplxInput,
             BackupTargetBeforeCopy: _backupTargetBeforeCopy,
             BackupFolder: _backupFolder,
-            TargetImageRootOverride: string.IsNullOrWhiteSpace(_targetImageRootOverride) ? null : _targetImageRootOverride);
+            TargetImageRootOverride: string.IsNullOrWhiteSpace(_targetImageRootOverride) ? null : _targetImageRootOverride,
+            ChonInGplxMode: _chonInMode);
+
+    public async Task CompareSelectedCourseAsync(
+        SqlConnectionSettings baseSettings,
+        string? explicitTargetMaKH = null,
+        CancellationToken ct = default)
+    {
+        if (SelectedCourse is null)
+        {
+            ComparisonReport = null;
+            return;
+        }
+
+        IsBusy = true;
+        try
+        {
+            ComparisonReport = await _repository.CompareCourseParityAsync(
+                baseSettings,
+                BuildOptions(),
+                SelectedCourse.MaKH,
+                explicitTargetMaKH,
+                ct);
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    public async Task<int> FixTargetChonInGplxAsync(
+        SqlConnectionSettings baseSettings,
+        string targetMaKH,
+        int chonInValue,
+        CancellationToken ct = default)
+    {
+        IsBusy = true;
+        try
+        {
+            return await _repository.UpdateTargetCourseChonInGplxAsync(
+                baseSettings,
+                _selectedTargetDatabase,
+                targetMaKH,
+                chonInValue,
+                ct);
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
 
     public async Task RefreshPreflightAsync(SqlConnectionSettings baseSettings, CancellationToken ct = default)
     {

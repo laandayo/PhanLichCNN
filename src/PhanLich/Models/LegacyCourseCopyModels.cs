@@ -57,6 +57,89 @@ public sealed record LegacySameDaySiblingWarning(
         LegacyCourseCodeTransformer.TryExtractMaDkSequence(MaxMaDK, out _, out var seq) ? seq : 0;
 }
 
+public enum LegacyChonInGplxMode
+{
+    Auto = 0,
+    Oto2 = 2,
+    XeMay3 = 3,
+    KeepSource = 99
+}
+
+public enum LegacyStudentComparisonStatus
+{
+    Matched = 0,
+    MissingInTarget = 1,
+    ExtraInTarget = 2,
+    FieldMismatch = 3
+}
+
+public sealed record LegacyStudentComparisonRow(
+    LegacyStudentComparisonStatus Status,
+    string SoHoSo,
+    string SourceMaDK,
+    string TargetMaDK,
+    string HoVaTen,
+    string SoCCCD,
+    string NgaySinh,
+    string TargetChonInGplx,
+    bool HasExpectedChonIn,
+    bool SourceHasPhoto,
+    bool TargetHasPhoto,
+    string PhotoStatusLabel,
+    string DifferenceNotes)
+{
+    public string StatusLabel => Status switch
+    {
+        LegacyStudentComparisonStatus.Matched => "✔ Khớp",
+        LegacyStudentComparisonStatus.MissingInTarget => "✖ Thiếu ở DB cũ",
+        LegacyStudentComparisonStatus.ExtraInTarget => "➕ Dư ở DB cũ",
+        _ => "⚠ Lệch thông tin"
+    };
+
+    public bool HasAnyIssue => Status != LegacyStudentComparisonStatus.Matched;
+    public bool IsMissingPhotoInTarget => SourceHasPhoto && !TargetHasPhoto;
+}
+
+public sealed record LegacyCourseComparisonReport(
+    string SourceDatabase,
+    string TargetDatabase,
+    string SourceMaKH,
+    string SourceTenKH,
+    string SourceHangGPLX,
+    string? TargetMaKH,
+    string TargetTenKH,
+    string TargetHangGPLX,
+    bool TargetCourseExists,
+    string DetectionMethod,
+    int ExpectedChonInGplx,
+    int SourceStudentCount,
+    int TargetStudentCount,
+    int MatchedStudentCount,
+    int MissingInTargetCount,
+    int ExtraInTargetCount,
+    int FieldMismatchCount,
+    int SourceGplxCount,
+    int TargetGplxCount,
+    int SourceGiayToCount,
+    int TargetGiayToCount,
+    int SourcePhotoCount,
+    int TargetPhotoCount,
+    int TargetCorrectChonInCount,
+    int TargetWrongChonInCount,
+    IReadOnlyList<string> CourseHeaderDifferences,
+    IReadOnlyList<LegacyStudentComparisonRow> StudentRows)
+{
+    public bool IsIdentical =>
+        TargetCourseExists &&
+        CourseHeaderDifferences.Count == 0 &&
+        MissingInTargetCount == 0 &&
+        ExtraInTargetCount == 0 &&
+        FieldMismatchCount == 0 &&
+        SourceGplxCount == TargetGplxCount &&
+        SourceGiayToCount == TargetGiayToCount &&
+        TargetWrongChonInCount == 0;
+}
+
 public sealed record LegacyCoursePreflightReport(
     LegacyCourseSourceInfo SourceCourse,
     string SourceDatabase,
@@ -72,7 +155,8 @@ public sealed record LegacyCoursePreflightReport(
     string TargetImageRoot,
     int PhotoCountWithPath,
     IReadOnlyList<LegacyMaDkConflictItem> MaDkConflicts,
-    IReadOnlyList<LegacySameDaySiblingWarning> SameDaySiblingWarnings)
+    IReadOnlyList<LegacySameDaySiblingWarning> SameDaySiblingWarnings,
+    int? PlannedChonInGplx = null)
 {
     public bool HasHardDifferentPersonConflicts => MaDkConflicts.Any(c => !c.IsSamePerson);
     public bool HasSamePersonDuplicates => MaDkConflicts.Any(c => c.IsSamePerson);
@@ -89,7 +173,8 @@ public sealed record LegacyCourseCopyOptions(
     bool BackupTargetBeforeCopy,
     string BackupFolder,
     string? TargetImageRootOverride,
-    bool SkipExistingSamePersonStudents = true);
+    bool SkipExistingSamePersonStudents = true,
+    LegacyChonInGplxMode ChonInGplxMode = LegacyChonInGplxMode.Auto);
 
 public sealed record LegacyCourseCopyResult(
     string SourceMaKH,
@@ -107,7 +192,9 @@ public sealed record LegacyCourseCopyResult(
     int PhotosAlreadyExisted,
     int PhotosFailed,
     string TargetCoursePhotoFolder,
-    TimeSpan Elapsed);
+    TimeSpan Elapsed,
+    int? AppliedChonInGplx = null,
+    int UpdatedChonInRowCount = 0);
 
 public readonly record struct LegacyTargetMaKhPlan(
     string Step2MaKH,
@@ -322,6 +409,75 @@ public static class LegacyCourseCodeTransformer
         if (parentSep <= 2) return null;
         return courseDir[..parentSep];
     }
+
+    public static bool IsMotorcycleCourse(
+        string? rawHangGplx,
+        string? resolvedClassToken = null,
+        string? sourceDatabase = null,
+        string? sourceCsdt = null)
+    {
+        foreach (var candidate in new[] { resolvedClassToken, rawHangGplx })
+        {
+            var normalized = (candidate ?? string.Empty).Trim().ToUpperInvariant().Replace(".", string.Empty);
+            if (string.IsNullOrWhiteSpace(normalized))
+                continue;
+
+            if (normalized is "A" or "A1" or "A01" or "A1M" or "A11" or "A2" or "A3" or "A4" or "AM" or "B1M")
+                return true;
+
+            if (normalized.StartsWith('B') ||
+                normalized.StartsWith('C') ||
+                normalized.StartsWith('D') ||
+                normalized.StartsWith('E') ||
+                normalized.StartsWith('F'))
+                return false;
+        }
+
+        if (!string.IsNullOrWhiteSpace(sourceDatabase) &&
+            sourceDatabase.Contains("MOTO", StringComparison.OrdinalIgnoreCase))
+            return true;
+
+        if (string.Equals(sourceCsdt?.Trim(), "44012", StringComparison.OrdinalIgnoreCase))
+            return true;
+
+        return false;
+    }
+
+    public static int? ResolveTargetChonInGplx(
+        LegacyChonInGplxMode mode,
+        string? rawHangGplx,
+        string? resolvedClassToken = null,
+        string? sourceDatabase = null,
+        string? sourceCsdt = null) => mode switch
+    {
+        LegacyChonInGplxMode.Oto2 => 2,
+        LegacyChonInGplxMode.XeMay3 => 3,
+        LegacyChonInGplxMode.KeepSource => null,
+        _ => IsMotorcycleCourse(rawHangGplx, resolvedClassToken, sourceDatabase, sourceCsdt) ? 3 : 2
+    };
+
+    public static string DescribeChonInGplx(int? value) => value switch
+    {
+        2 => "'2' (Ô tô)",
+        3 => "'3' (Xe máy)",
+        _ => "Giữ nguyên"
+    };
+
+    public static LegacyChonInGplxMode ParseChonInMode(string? text) => (text?.Trim().ToLowerInvariant()) switch
+    {
+        "oto2" or "2" => LegacyChonInGplxMode.Oto2,
+        "xemay3" or "3" => LegacyChonInGplxMode.XeMay3,
+        "keepsource" or "none" => LegacyChonInGplxMode.KeepSource,
+        _ => LegacyChonInGplxMode.Auto
+    };
+
+    public static string FormatChonInMode(LegacyChonInGplxMode mode) => mode switch
+    {
+        LegacyChonInGplxMode.Oto2 => "Oto2",
+        LegacyChonInGplxMode.XeMay3 => "XeMay3",
+        LegacyChonInGplxMode.KeepSource => "KeepSource",
+        _ => "Auto"
+    };
 
     public static string ExtractFileName(string? path)
     {
